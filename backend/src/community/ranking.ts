@@ -174,6 +174,34 @@ export function dueDateKickoffCutoff(dueDate: Date): Date {
   return new Date(`${key}T00:00:00-03:00`);
 }
 
+/**
+ * Apito da regra de pagar em dia.
+ * Com horário, o instante real. Sem horário, a data gravada é meia-noite UTC
+ * do dia civil, então o apito é o início desse dia em Brasília.
+ */
+function kickoffForPayment(date: Date, hasKickoffTime: boolean): Date {
+  if (hasKickoffTime) return date;
+  return dueDateKickoffCutoff(date);
+}
+
+/**
+ * Primeiro apito a partir do vencimento. Partida só com data no próprio dia
+ * entra; apito da véspera (ainda no UTC do vencimento) não.
+ */
+export function nextKickoffOnOrAfter(
+  dueDate: Date,
+  matches: Array<{ date: Date; hasKickoffTime: boolean }>,
+): Date | null {
+  const cutoff = dueDateKickoffCutoff(dueDate).getTime();
+  let best: Date | null = null;
+  for (const match of matches) {
+    const kickoff = kickoffForPayment(match.date, match.hasKickoffTime);
+    if (kickoff.getTime() < cutoff) continue;
+    if (!best || kickoff.getTime() < best.getTime()) best = kickoff;
+  }
+  return best;
+}
+
 /** Pagou antes do apito da próxima rodada. Sem próxima rodada, não pontua. */
 export function paidBeforeNextRound(paidAt: Date, nextKickoff: Date | null): boolean {
   if (!nextKickoff) return false;

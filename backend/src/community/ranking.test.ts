@@ -9,6 +9,7 @@ import {
   helpChoiceAllowed,
   monthKeyOf,
   monthWindow,
+  nextKickoffOnOrAfter,
   nextMonthKey,
   paidBeforeNextRound,
   rankEntries,
@@ -112,6 +113,39 @@ describe("regras de lançamento", () => {
     expect(cutoff.toISOString()).toBe("2026-12-10T03:00:00.000Z");
     const nightBefore = new Date("2026-12-10T01:00:00.000Z");
     expect(nightBefore.getTime() < cutoff.getTime()).toBe(true);
+  });
+
+  it("partida só com data no vencimento é o próximo apito", () => {
+    const due = new Date("2026-12-10T00:00:00.000Z");
+    const dateOnly = {
+      date: new Date("2026-12-10T00:00:00.000Z"),
+      hasKickoffTime: false,
+    };
+    const later = {
+      date: new Date("2026-12-17T22:00:00.000Z"),
+      hasKickoffTime: true,
+    };
+    const nightBefore = {
+      date: new Date("2026-12-10T01:00:00.000Z"),
+      hasKickoffTime: true,
+    };
+    expect(nextKickoffOnOrAfter(due, [dateOnly, later])?.toISOString()).toBe(
+      "2026-12-10T03:00:00.000Z",
+    );
+    expect(nextKickoffOnOrAfter(due, [nightBefore, later])?.toISOString()).toBe(
+      "2026-12-17T22:00:00.000Z",
+    );
+    expect(nextKickoffOnOrAfter(due, [nightBefore])).toBeNull();
+  });
+
+  it("apito real na véspera ganha de uma partida só com data no dia seguinte", () => {
+    const due = new Date("2026-12-09T00:00:00.000Z");
+    expect(
+      nextKickoffOnOrAfter(due, [
+        { date: new Date("2026-12-10T00:00:00.000Z"), hasKickoffTime: false },
+        { date: new Date("2026-12-10T01:00:00.000Z"), hasKickoffTime: true },
+      ])?.toISOString(),
+    ).toBe("2026-12-10T01:00:00.000Z");
   });
 
   it("pagar em dia exige apito futuro", () => {

@@ -12,6 +12,7 @@ import {
   monthLabel,
   monthWindow,
   nextMonthKey,
+  ratingVoteOnTime,
   type ScoreKind,
   type ScoreSettings,
 } from "./ranking.js";
@@ -579,7 +580,10 @@ export async function getStatement(playerId: string, month: string | undefined) 
   };
 }
 
-/** Um ponto por rodada quando o voto das Notas (janela do PR das notas) é salvo. */
+/**
+ * Um ponto por rodada quando o voto das Notas é salvo dentro do prazo da
+ * comunidade, contado do apito. O lançamento fica no mês do jogo.
+ */
 export async function awardRatingVoteForUser(userId: string, matchId: string) {
   const player = await prisma.player.findFirst({
     where: { userId },
@@ -588,17 +592,20 @@ export async function awardRatingVoteForUser(userId: string, matchId: string) {
   if (!player) return "skipped" as const;
   const match = await prisma.match.findUnique({
     where: { id: matchId },
-    select: { id: true, seasonId: true, round: true },
+    select: { id: true, seasonId: true, round: true, date: true },
   });
   if (!match) return "skipped" as const;
   const settings = settingsOf(await getSettings());
+  if (!ratingVoteOnTime(new Date(), match.date, settings.ratingVoteDeadlineHours)) {
+    return "skipped" as const;
+  }
   return grantAutomatic({
     playerId: player.id,
     kind: "rating_vote",
     points: settings.ratingVotePoints,
     referenceKey: `rating-vote:${player.id}:${match.seasonId}:${match.round}`,
     matchId: match.id,
-    occurredAt: new Date(),
+    occurredAt: match.date,
     note: `Voto nas notas da rodada ${match.round}`,
   });
 }

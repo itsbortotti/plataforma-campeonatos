@@ -1,6 +1,6 @@
 import { prisma } from "../core/prisma.js";
 import { getSettings, grantAutomatic, dropAutomatic, settingsOf } from "./ledger.js";
-import { dueDateKickoffCutoff, paidBeforeNextRound } from "./ranking.js";
+import { dueDateKickoffCutoff, nextKickoffOnOrAfter, paidBeforeNextRound } from "./ranking.js";
 
 /**
  * +2 quando a mensalidade ou a multa é quitada antes da próxima rodada do time.
@@ -65,14 +65,32 @@ async function teamIdForPlayer(playerId: string): Promise<string | null> {
 }
 
 async function nextKickoffForTeam(teamId: string, dueDate: Date): Promise<Date | null> {
-  const match = await prisma.match.findFirst({
-    where: {
-      date: { gte: dueDateKickoffCutoff(dueDate) },
-      status: { notIn: ["postponed", "abandoned", "cancelled"] },
-      OR: [{ homeTeamId: teamId }, { awayTeamId: teamId }],
-    },
-    orderBy: { date: "asc" },
-    select: { date: true },
-  });
-  return match?.date ?? null;
+  const cutoff = dueDateKickoffCutoff(dueDate);
+  const dueDayUtc = new Date(`${dueDate.toISOString().slice(0, 10)}T00:00:00.000Z`);
+  const [timed, dateOnly] = await Promise.all([
+    prisma.match.findFirst({
+      where: {
+        hasKickoffTime: true,
+        date: { gte: cutoff },
+        status: { notIn: ["postponed", "abandoned", "cancelled"] },
+        OR: [{ homeTeamId: teamId }, { awayTeamId: teamId }],
+      },
+      orderBy: { date: "asc" },
+      select: { date: true },
+    }),
+    prisma.match.findFirst({
+      where: {
+        hasKickoffTime: false,
+        date: { gte: dueDayUtc },
+        status: { notIn: ["postponed", "abandoned", "cancelled"] },
+        OR: [{ homeTeamId: teamId }, { awayTeamId: teamId }],
+      },
+      orderBy: { date: "asc" },
+      select: { date: true },
+    }),
+  ]);
+  return nextKickoffOnOrAfter(dueDate, [
+    ...(timed ? [{ date: timed.date, hasKickoffTime: true }] : []),
+    ...(dateOnly ? [{ date: dateOnly.date, hasKickoffTime: false }] : []),
+  ]);
 }
