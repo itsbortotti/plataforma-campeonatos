@@ -340,6 +340,16 @@ export function createHitLimiter(max: number, windowMs: number) {
   };
 }
 
+/**
+ * O pedido chega pelo rewrite do Next e pelo proxy do Render, então o IP
+ * da conexão é o mesmo para todo mundo. A chave leva o telefone para um
+ * visitante não esgotar o limite dos outros.
+ */
+export function interestRateLimitKey(ip: string, phone: unknown): string {
+  const digits = typeof phone === "string" ? phone.replace(/\D/g, "") : "";
+  return `${ip || "unknown"}\n${digits}`;
+}
+
 export function moneyToString(
   value: { toFixed(digits: number): string } | null,
 ): string | null {

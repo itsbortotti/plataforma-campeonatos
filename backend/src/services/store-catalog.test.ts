@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   createHitLimiter,
+  interestRateLimitKey,
   interestsToCsv,
   missingStoreProducts,
   parseExternalUrl,
@@ -166,5 +167,19 @@ describe("CSV e limite", () => {
     expect(allow("1.1.1.1", 10)).toBe(true);
     expect(allow("1.1.1.1", 20)).toBe(false);
     expect(allow("1.1.1.1", 1_100)).toBe(true);
+  });
+
+  it("separa o limite por telefone quando o IP do proxy é o mesmo", () => {
+    const proxy = "10.0.0.8";
+    const ana = interestRateLimitKey(proxy, "(11) 98888-7777");
+    const bia = interestRateLimitKey(proxy, "11977776666");
+    expect(ana).not.toBe(bia);
+    expect(interestRateLimitKey(proxy, "(11) 98888-7777")).toBe(
+      interestRateLimitKey(proxy, "11988887777"),
+    );
+    const allow = createHitLimiter(1, 1_000);
+    expect(allow(ana, 0)).toBe(true);
+    expect(allow(ana, 10)).toBe(false);
+    expect(allow(bia, 10)).toBe(true);
   });
 });

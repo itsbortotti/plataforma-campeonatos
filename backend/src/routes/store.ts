@@ -8,7 +8,11 @@ import {
   getPublicStore,
   updateStoreProduct,
 } from "../services/store.js";
-import { StoreError, createHitLimiter } from "../services/store-catalog.js";
+import {
+  StoreError,
+  createHitLimiter,
+  interestRateLimitKey,
+} from "../services/store-catalog.js";
 
 const allowInterest = createHitLimiter(8, 15 * 60 * 1000);
 
@@ -40,7 +44,9 @@ export async function storeRoutes(app: FastifyInstance) {
   });
 
   app.post("/api/store/interests", async (request, reply) => {
-    if (!allowInterest(request.ip || "unknown")) {
+    const body = (request.body ?? {}) as { phone?: unknown };
+    const key = interestRateLimitKey(request.ip || "unknown", body.phone);
+    if (!allowInterest(key)) {
       return reply.code(429).send({
         error: "Muitos pedidos seguidos. Espere um pouco e tente de novo.",
       });
