@@ -124,6 +124,19 @@ export function createAsaasClient(
     createPayment(body: Record<string, unknown>) {
       return request<AsaasPayment>("POST", "/payments", body);
     },
+    getPayment(id: string) {
+      return request<AsaasPayment>("GET", `/payments/${encodeURIComponent(id)}`);
+    },
+    receiveInCash(
+      id: string,
+      body: { paymentDate: string; value: number; notifyCustomer: boolean },
+    ) {
+      return request<AsaasPayment>(
+        "POST",
+        `/payments/${encodeURIComponent(id)}/receiveInCash`,
+        body,
+      );
+    },
   };
 }
 

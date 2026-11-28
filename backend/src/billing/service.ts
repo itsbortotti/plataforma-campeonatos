@@ -495,6 +495,56 @@ export async function createSuspensionFine(
   };
 }
 
+const PAID_REMOTE = new Set([
+  "RECEIVED",
+  "RECEIVED_IN_CASH",
+  "CONFIRMED",
+  "DUNNING_RECEIVED",
+]);
+
+/** Fecha a fatura no Asaas para o Pix/boleto não continuar pagável depois da baixa. */
+async function settleOpenAsaasPayment(paymentId: string, paidAt: string) {
+  if (paymentId.startsWith("manual_")) return;
+  const config = readAsaasConfig();
+  if (!config) {
+    throw new BillingError(
+      409,
+      "Esta cobrança ainda está aberta no Asaas. Configure a integração antes da baixa manual.",
+    );
+  }
+  const client = createAsaasClient(config);
+  let payment: AsaasPayment;
+  try {
+    payment = await client.getPayment(paymentId);
+  } catch (error) {
+    if (error instanceof AsaasApiError && error.status === 404) return;
+    if (!(error instanceof AsaasApiError)) throw error;
+    throw new BillingError(
+      409,
+      `Não foi possível consultar a cobrança no Asaas: ${error.message}`,
+    );
+  }
+  if (payment.deleted) return;
+  const remote = (payment.status ?? "").toUpperCase();
+  if (PAID_REMOTE.has(remote)) return;
+  if (typeof payment.value !== "number" || payment.value <= 0) {
+    throw new BillingError(409, "A cobrança no Asaas não tem valor para dar baixa.");
+  }
+  try {
+    await client.receiveInCash(paymentId, {
+      paymentDate: paidAt,
+      value: payment.value,
+      notifyCustomer: false,
+    });
+  } catch (error) {
+    if (!(error instanceof AsaasApiError)) throw error;
+    throw new BillingError(
+      409,
+      `Não foi possível encerrar a cobrança no Asaas: ${error.message}`,
+    );
+  }
+}
+
 export async function settleManually(
   actor: BillingActor,
   input: {
@@ -547,6 +597,9 @@ export async function settleManually(
     });
     if (existing && (existing.status === "received" || existing.status === "confirmed")) {
       throw new BillingError(409, "Esta mensalidade já está paga.");
+    }
+    if (existing && (existing.status === "pending" || existing.status === "overdue")) {
+      await settleOpenAsaasPayment(existing.asaasPaymentId, input.paidAt);
     }
     const dueDay = String(settings.dueDay).padStart(2, "0");
     const charge = existing
@@ -609,6 +662,9 @@ export async function settleManually(
     existing.cardResetId
   ) {
     throw new BillingError(409, "Esta multa já foi baixada e a suspensão já foi tratada.");
+  }
+  if (existing && (existing.status === "pending" || existing.status === "overdue")) {
+    await settleOpenAsaasPayment(existing.asaasPaymentId, input.paidAt);
   }
 
   const month = input.month && /^\d{4}-\d{2}$/.test(input.month)

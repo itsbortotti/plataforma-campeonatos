@@ -598,7 +598,22 @@ export async function adminRoutes(app: FastifyInstance) {
       }
     }
 
-    if (body.status === "cancelled" && !body.cancelReason) {
+    let previousStatus: string | undefined;
+    if (
+      body.status === "finished" ||
+      (body.status === "cancelled" && !body.cancelReason)
+    ) {
+      const current = await prisma.match.findUnique({
+        where: { id },
+        select: { status: true },
+      });
+      if (!current) {
+        return reply.code(404).send({ error: "Partida não encontrada" });
+      }
+      previousStatus = current.status;
+    }
+
+    if (body.status === "cancelled" && !body.cancelReason && previousStatus !== "cancelled") {
       return reply.code(400).send({
         error: "Informe o motivo para cancelar a partida.",
       });
@@ -647,8 +662,8 @@ export async function adminRoutes(app: FastifyInstance) {
       details: body,
     });
     if (body.status) liveBus.publish(id, "match_status", { status: body.status });
-    if (body.status === "finished") {
-      await ensureVotingWindow(id);
+    if (body.status === "finished" && previousStatus !== "finished") {
+      await ensureVotingWindow(id, { justFinished: true });
     }
     if (body.homeScore !== undefined || body.awayScore !== undefined) {
       liveBus.publish(id, "match_score", {

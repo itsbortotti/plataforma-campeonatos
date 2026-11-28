@@ -143,6 +143,10 @@ export function MatchDialog({
 
   const homeTeam = teams.find((t) => t.id === homeTeamId);
   const awayTeam = teams.find((t) => t.id === awayTeamId);
+  const statusChoices =
+    status === "cancelled"
+      ? [...statusOptions, { value: "cancelled" as const, label: "Cancelada" }]
+      : statusOptions;
 
   function handleSubmit() {
     const fd = new FormData();
@@ -333,12 +337,12 @@ export function MatchDialog({
                 onValueChange={(v) => setStatus(v ?? "scheduled")}
               >
                 <SelectTrigger className="w-full">
-                  {statusOptions.find((s) => s.value === status)?.label ?? (
+                  {statusChoices.find((s) => s.value === status)?.label ?? (
                     <SelectValue placeholder="Selecione..." />
                   )}
                 </SelectTrigger>
                 <SelectContent>
-                  {statusOptions.map((s) => (
+                  {statusChoices.map((s) => (
                     <SelectItem key={s.value} value={s.value}>
                       {s.label}
                     </SelectItem>

@@ -62,7 +62,10 @@ function effectiveStatus(window: { status: string; closesAt: Date }): string {
   return "open";
 }
 
-export async function ensureVotingWindow(matchId: string) {
+export async function ensureVotingWindow(
+  matchId: string,
+  options?: { justFinished?: boolean },
+) {
   const match = await prisma.match.findUnique({ where: { id: matchId } });
   if (!match || match.status !== "finished") return null;
   const settings = await getRatingSettings();
@@ -76,7 +79,10 @@ export async function ensureVotingWindow(matchId: string) {
     }
     return existing;
   }
-  const opensAt = match.updatedAt;
+  // Só o encerramento abre a janela a partir de agora. Uma janela que faltava
+  // (jogo antigo, ou partida só editada depois) usa a data do jogo: updatedAt
+  // muda ao ajustar horário, rodada ou local e reabriria a votação.
+  const opensAt = options?.justFinished ? new Date() : match.date;
   const closesAt = new Date(opensAt.getTime() + settings.votingWindowHours * 3600 * 1000);
   return prisma.matchVotingWindow.create({
     data: {

@@ -290,6 +290,7 @@ export interface CardIncident {
   matchId: string;
   round: number;
   date: string;
+  hasKickoffTime?: boolean;
   opponent: string;
   cleared: boolean;
   cancelled: boolean;

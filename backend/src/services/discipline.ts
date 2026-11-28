@@ -60,6 +60,7 @@ export async function getSeasonDiscipline(seasonId: string) {
     matchId: string;
     round: number;
     date: string;
+    hasKickoffTime: boolean;
     opponent: string;
     cleared: boolean;
     cancelled: boolean;
@@ -91,6 +92,7 @@ export async function getSeasonDiscipline(seasonId: string) {
       matchId: match.id,
       round: match.round,
       date: match.date.toISOString(),
+      hasKickoffTime: match.hasKickoffTime,
       opponent,
       cleared,
       cancelled,

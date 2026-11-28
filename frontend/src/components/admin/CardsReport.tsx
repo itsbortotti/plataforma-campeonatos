@@ -461,10 +461,14 @@ export function CardsReport({
                                 {card.type === "red_card" ? "Vermelho" : "Amarelo"}
                                 {" · "}rodada {card.round}
                                 {" · "}
-                                {formatMatchWhen(card.date, {
-                                  day: "2-digit",
-                                  month: "2-digit",
-                                })}
+                                {formatMatchWhen(
+                                  card.date,
+                                  {
+                                    day: "2-digit",
+                                    month: "2-digit",
+                                  },
+                                  Boolean(card.hasKickoffTime),
+                                )}
                                 {card.opponent ? ` · vs ${card.opponent}` : ""}
                                 {card.cancelled ? " · partida cancelada" : ""}
                                 {card.cleared ? " · já zerado" : ""}

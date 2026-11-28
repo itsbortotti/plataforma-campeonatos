@@ -24,7 +24,7 @@ export async function finalizeStaleMatches() {
       data: { isRunning: false },
     });
     liveBus.publish(match.id, "match_status", { status: "finished" });
-    await ensureVotingWindow(match.id);
+    await ensureVotingWindow(match.id, { justFinished: true });
     count += 1;
   }
   return { finalized: count };
