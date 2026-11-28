@@ -748,6 +748,7 @@ model MatchAward {
   @@unique([matchId, kind, rank])
   @@index([matchId])
   @@map("match_awards")
+}
 
 enum CommunityScoreKind {
   on_time
