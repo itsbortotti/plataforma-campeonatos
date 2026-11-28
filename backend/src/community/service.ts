@@ -766,19 +766,32 @@ export async function closeCommunityMonth(actor: Actor, monthKey: string) {
 
   try {
     return await prisma.$transaction(async (tx) => {
-      const charge = await tx.billingCharge.findFirst({
+      const openCharge = await tx.billingCharge.findFirst({
         where: {
           kind: "subscription",
           referenceMonth: prizeMonth,
           waivedAt: null,
-          status: { notIn: ["canceled", "refunded"] },
+          status: { in: ["pending", "overdue"] },
           playerBilling: { playerId: leader.playerId },
         },
         orderBy: { dueDate: "asc" },
       });
+      const paidCharge = openCharge
+        ? null
+        : await tx.billingCharge.findFirst({
+            where: {
+              kind: "subscription",
+              referenceMonth: prizeMonth,
+              status: { in: ["received", "confirmed"] },
+              playerBilling: { playerId: leader.playerId },
+            },
+            orderBy: { dueDate: "asc" },
+          });
+      const charge = openCharge;
       let waived = false;
-      let prizeNote =
-        "Prêmio registrado. Não havia mensalidade deste jogador no mês seguinte, então nenhuma cobrança foi criada.";
+      let prizeNote = paidCharge
+        ? `Prêmio registrado. A mensalidade de ${monthLabel(prizeMonth)} já estava paga, então a isenção não foi aplicada.`
+        : "Prêmio registrado. Não havia mensalidade deste jogador no mês seguinte, então nenhuma cobrança foi criada.";
       if (charge) {
         const reason = `Isenção Comunidade SFL — campeão de ${monthLabel(monthKey)}`;
         await tx.billingCharge.update({

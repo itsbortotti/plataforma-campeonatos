@@ -4,6 +4,7 @@ import {
   assertSettings,
   buildBoard,
   describeRules,
+  dueDateKickoffCutoff,
   entryInMonth,
   helpChoiceAllowed,
   monthKeyOf,
@@ -103,6 +104,14 @@ describe("regras de lançamento", () => {
   it("recusa teto menor que o valor de ajuda", () => {
     expect(assertSettings({ ...defaults, helpCapPerMatch: 1 })).toMatch(/teto/i);
     expect(assertSettings(defaults)).toBeNull();
+  });
+
+  it("o vencimento começa à meia-noite de Brasília, não em UTC", () => {
+    const due = new Date("2026-12-10T00:00:00.000Z");
+    const cutoff = dueDateKickoffCutoff(due);
+    expect(cutoff.toISOString()).toBe("2026-12-10T03:00:00.000Z");
+    const nightBefore = new Date("2026-12-10T01:00:00.000Z");
+    expect(nightBefore.getTime() < cutoff.getTime()).toBe(true);
   });
 
   it("pagar em dia exige apito futuro", () => {

@@ -1,6 +1,6 @@
 import { prisma } from "../core/prisma.js";
 import { getSettings, grantAutomatic, dropAutomatic, settingsOf } from "./ledger.js";
-import { paidBeforeNextRound } from "./ranking.js";
+import { dueDateKickoffCutoff, paidBeforeNextRound } from "./ranking.js";
 
 /**
  * +2 quando a mensalidade ou a multa é quitada antes da próxima rodada do time.
@@ -67,8 +67,8 @@ async function teamIdForPlayer(playerId: string): Promise<string | null> {
 async function nextKickoffForTeam(teamId: string, dueDate: Date): Promise<Date | null> {
   const match = await prisma.match.findFirst({
     where: {
-      date: { gte: dueDate },
-      status: { notIn: ["postponed", "abandoned"] },
+      date: { gte: dueDateKickoffCutoff(dueDate) },
+      status: { notIn: ["postponed", "abandoned", "cancelled"] },
       OR: [{ homeTeamId: teamId }, { awayTeamId: teamId }],
     },
     orderBy: { date: "asc" },

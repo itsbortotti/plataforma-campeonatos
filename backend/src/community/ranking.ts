@@ -165,6 +165,15 @@ export function helpChoiceAllowed(points: number, settings: ScoreSettings): bool
   return helpChoices(settings).includes(points);
 }
 
+/**
+ * Início do dia civil do vencimento em America/Sao_Paulo.
+ * `dueDate` de cobrança é meia-noite UTC do dia civil, não o instante em Brasília.
+ */
+export function dueDateKickoffCutoff(dueDate: Date): Date {
+  const key = dueDate.toISOString().slice(0, 10);
+  return new Date(`${key}T00:00:00-03:00`);
+}
+
 /** Pagou antes do apito da próxima rodada. Sem próxima rodada, não pontua. */
 export function paidBeforeNextRound(paidAt: Date, nextKickoff: Date | null): boolean {
   if (!nextKickoff) return false;
