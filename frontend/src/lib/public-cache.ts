@@ -6,6 +6,7 @@ export type PublicCachePolicy = {
 };
 
 const RULES: Array<{ test: RegExp; revalidate: number; tags: string[] }> = [
+  { test: /^\/api\/store$/, revalidate: 60, tags: ["sfl-store"] },
   { test: /^\/api\/settings$/, revalidate: 300, tags: ["sfl-settings"] },
   {
     test: /^\/api\/competitions(?:\/[^/]+)?$/,

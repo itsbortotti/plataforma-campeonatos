@@ -98,6 +98,13 @@ enum PlayerPosition {
   ATA
 }
 
+enum StoreProductKind {
+  jersey
+  jacket
+  cap
+  bottle
+}
+
 model User {
   id           String   @id @default(uuid()) @db.Uuid
   email        String   @unique
@@ -218,6 +225,8 @@ model Team {
   memberships     UserMembership[]
   manualSuspensions ManualSuspension[]
   awards          MatchAward[]
+  storeProducts   StoreProduct[]
+  storeInterests  StoreInterest[]
 
   @@index([name])
   @@map("teams")
@@ -864,4 +873,49 @@ model CommunityMonthClose {
 
   @@index([prizeMonth])
   @@map("community_month_closes")
+}
+
+/// Peça da vitrine. teamId nulo = produto da Liga S.F.L.
+/// teamKey repete o id do time (ou "" na liga) para o único funcionar com nulo.
+model StoreProduct {
+  id          String           @id @default(uuid()) @db.Uuid
+  teamId      String?          @map("team_id") @db.Uuid
+  teamKey     String           @default("") @map("team_key")
+  kind        StoreProductKind
+  name        String
+  description String
+  /// Preço "a partir de", em reais. Nulo enquanto a WĒV não informar.
+  priceFrom   Decimal?         @map("price_from") @db.Decimal(10, 2)
+  externalUrl String?          @map("external_url")
+  active      Boolean          @default(true)
+  sortOrder   Int              @default(0) @map("sort_order")
+  createdAt   DateTime         @default(now()) @map("created_at")
+  updatedAt   DateTime         @updatedAt @map("updated_at")
+
+  team      Team?           @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  interests StoreInterest[]
+
+  @@unique([teamKey, kind])
+  @@index([teamId, active, sortOrder])
+  @@map("store_products")
+}
+
+/// Pedido de "Quero a minha" enquanto o produto ainda não tem link da WĒV.
+model StoreInterest {
+  id           String   @id @default(uuid()) @db.Uuid
+  productId    String   @map("product_id") @db.Uuid
+  teamId       String?  @map("team_id") @db.Uuid
+  buyerName    String   @map("buyer_name")
+  phone        String
+  size         String?
+  customName   String?  @map("custom_name")
+  customNumber String?  @map("custom_number")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  product StoreProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+  team    Team?        @relation(fields: [teamId], references: [id], onDelete: SetNull)
+
+  @@index([productId, createdAt])
+  @@index([createdAt])
+  @@map("store_interests")
 }
