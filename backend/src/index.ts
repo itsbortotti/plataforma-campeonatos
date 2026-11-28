@@ -21,6 +21,7 @@ import { competitionRoutes } from "./routes/competitions.js";
 import { billingAdminRoutes } from "./routes/billing-admin.js";
 import { asaasWebhookRoutes } from "./routes/asaas-webhook.js";
 import { communityRoutes } from "./routes/community.js";
+import { storeRoutes } from "./routes/store.js";
 import { formatZodError, isZodError } from "./core/zod-errors.js";
 
 const app = Fastify({ logger: true });
@@ -93,6 +94,7 @@ await app.register(cronRoutes);
 await app.register(billingAdminRoutes);
 await app.register(asaasWebhookRoutes);
 await app.register(communityRoutes);
+await app.register(storeRoutes);
 
 app.setErrorHandler((err, _request, reply) => {
   app.log.error(err);
