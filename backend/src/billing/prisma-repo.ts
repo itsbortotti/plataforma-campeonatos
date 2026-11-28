@@ -5,6 +5,7 @@ import {
   Prisma,
 } from "@prisma/client";
 import { prisma } from "../core/prisma.js";
+import { fulfillOpenManualSuspensions } from "../services/manual-suspensions.js";
 import type { AccountStatus, ChargeStatus } from "./domain.js";
 import type {
   BillingRepository,
@@ -179,7 +180,7 @@ export function createPrismaBillingRepository(): BillingRepository {
       return settings?.suspensionBuyoutEnabled === true;
     },
 
-    async applySuspensionBuyout({ playerId, seasonId, asaasPaymentId }) {
+    async applySuspensionBuyout({ playerId, seasonId, asaasPaymentId, reason }) {
       return prisma.$transaction(async (tx) => {
         const settings = await tx.billingSettings.findUnique({
           where: { id: "default" },
@@ -208,13 +209,14 @@ export function createPrismaBillingRepository(): BillingRepository {
             yellowCleared: 0,
             redCleared: 0,
             clearsPending: true,
-            reason: "Pagou a multa de suspensão no Asaas",
+            reason: reason ?? "Pagou a multa de suspensão no Asaas",
           },
         });
         await tx.billingCharge.update({
           where: { id: charge.id },
           data: { cardResetId: reset.id, seasonId },
         });
+        await fulfillOpenManualSuspensions(tx, seasonId, playerId);
         return "applied" as const;
       });
     },

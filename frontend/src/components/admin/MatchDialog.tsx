@@ -30,6 +30,7 @@ import {
 } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
 import { createMatch, updateMatch } from "@/app/admin/partidas/actions";
+import { kickoffTimeValue, matchCalendarDate } from "@/lib/format-date";
 import type { MatchWithTeams, Team } from "@/lib/queries";
 
 const statusOptions = [
@@ -75,15 +76,8 @@ function TeamOption({ team }: { team: Team }) {
   );
 }
 
-function parseMatchDate(iso: string | null | undefined): Date | undefined {
-  if (!iso) return undefined;
-  // "2026-04-15" → parse as local date (not UTC) to avoid timezone offset
-  const dateOnly = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (dateOnly) {
-    return new Date(+dateOnly[1], +dateOnly[2] - 1, +dateOnly[3]);
-  }
-  const d = new Date(iso);
-  return isNaN(d.getTime()) ? undefined : d;
+function parseMatchDate(iso: string | null | undefined, hasKickoffTime?: boolean): Date | undefined {
+  return matchCalendarDate(iso, hasKickoffTime);
 }
 
 export function MatchDialog({
@@ -101,7 +95,12 @@ export function MatchDialog({
   const [homeTeamId, setHomeTeamId] = useState(match?.homeTeamId ?? "");
   const [awayTeamId, setAwayTeamId] = useState(match?.awayTeamId ?? "");
   const [status, setStatus] = useState(match?.status ?? "scheduled");
-  const [date, setDate] = useState<Date | undefined>(parseMatchDate(match?.date));
+  const [date, setDate] = useState<Date | undefined>(
+    parseMatchDate(match?.date, match?.hasKickoffTime),
+  );
+  const [kickoffTime, setKickoffTime] = useState(
+    kickoffTimeValue(match?.date, match?.hasKickoffTime),
+  );
   const [round, setRound] = useState(String(match?.round ?? nextRound));
   const [youtubeUrl, setYoutubeUrl] = useState(match?.youtubeUrl ?? "");
   const [phase, setPhase] = useState(match?.phase ?? "league");
@@ -131,7 +130,8 @@ export function MatchDialog({
     setHomeTeamId(match?.homeTeamId ?? "");
     setAwayTeamId(match?.awayTeamId ?? "");
     setStatus(match?.status ?? "scheduled");
-    setDate(parseMatchDate(match?.date));
+    setDate(parseMatchDate(match?.date, match?.hasKickoffTime));
+    setKickoffTime(kickoffTimeValue(match?.date, match?.hasKickoffTime));
     setRound(String(match?.round ?? nextRound));
     setYoutubeUrl(match?.youtubeUrl ?? "");
     setPhase(match?.phase ?? "league");
@@ -168,6 +168,7 @@ export function MatchDialog({
       const pad = (n: number) => String(n).padStart(2, "0");
       fd.set("date", `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`);
     }
+    fd.set("kickoffTime", kickoffTime);
 
     startTransition(() => formAction(fd));
   }
@@ -189,6 +190,18 @@ export function MatchDialog({
                 min={1}
                 value={round}
                 onChange={(e) => setRound(e.target.value)}
+              />
+              <p className="text-[11px] text-muted-foreground">
+                Vale só para esta partida. As rodadas seguintes não são
+                renumeradas.
+              </p>
+            </div>
+            <div className="space-y-2">
+              <Label>Horário (Brasília)</Label>
+              <Input
+                type="time"
+                value={kickoffTime}
+                onChange={(e) => setKickoffTime(e.target.value)}
               />
             </div>
             <div className="space-y-2">

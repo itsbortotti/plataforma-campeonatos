@@ -15,6 +15,7 @@ import { LineupExport } from "@/components/lineup/LineupExport";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { ArrowLeft, Radio } from "lucide-react";
+import { formatMatchWhen } from "@/lib/format-date";
 
 export default async function CaptainMatchPage({
   params,
@@ -84,9 +85,17 @@ export default async function CaptainMatchPage({
             {myTeam.shortName} vs {opponent.shortName}
           </p>
           <p className="text-xs text-muted-foreground">
-            Rodada {match.round} · {new Date(match.date).toLocaleDateString("pt-BR")} · {match.venue}
+            Rodada {match.round} · {formatMatchWhen(match.date, { day: "2-digit", month: "short" }, Boolean(match.hasKickoffTime))} · {match.venue}
           </p>
         </div>
+        {isFinished ? (
+          <Link
+            href={`/capitao/partida/${match.id}/notas`}
+            className={cn(buttonVariants({ size: "sm", variant: "secondary" }), "shrink-0")}
+          >
+            Dar notas
+          </Link>
+        ) : null}
         {isLive ? (
           <Link
             href={`/capitao/partida/${match.id}/live`}

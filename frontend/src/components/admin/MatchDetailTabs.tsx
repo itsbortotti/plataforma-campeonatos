@@ -19,6 +19,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import { MatchLineupEditor } from "./MatchLineupEditor";
 import { MatchRatingsEditor } from "./MatchRatingsEditor";
+import { MatchVotingPanel } from "./MatchVotingPanel";
 import { GoalTimestampsEditor } from "./GoalTimestampsEditor";
 import { MatchEventsEditor } from "./MatchEventsEditor";
 import { updateMatchStatus } from "@/app/admin/partidas/[id]/actions";
@@ -31,7 +32,7 @@ import type {
   MatchEvent,
   MatchSuspension,
 } from "@/lib/queries";
-import { formatDate } from "@/lib/format-date";
+import { formatMatchWhen } from "@/lib/format-date";
 
 interface Props {
   match: MatchWithTeams;
@@ -140,11 +141,14 @@ export function MatchDetailTabs({
           </h1>
           <p className="text-sm text-muted-foreground">
             Rodada {match.round} ·{" "}
-            {formatDate(match.date, {
-              day: "2-digit",
-              month: "2-digit",
-              year: "numeric",
-            })}
+            {formatMatchWhen(
+              match.date,
+              { day: "2-digit", month: "2-digit", year: "numeric" },
+              Boolean(match.hasKickoffTime),
+            )}
+            {match.status === "cancelled" && match.cancelReason
+              ? ` · Cancelada: ${match.cancelReason}`
+              : ""}
             {match.venue ? ` · ${match.venue}` : ""}
           </p>
         </div>
@@ -263,7 +267,10 @@ export function MatchDetailTabs({
           ) : null}
 
           <TabsContent value="notas">
-            <MatchRatingsEditor match={match} ratings={ratings} />
+            <div className="space-y-6">
+              <MatchRatingsEditor match={match} ratings={ratings} />
+              <MatchVotingPanel matchId={match.id} seasonId={match.seasonId} />
+            </div>
           </TabsContent>
 
           <TabsContent value="escalacao">

@@ -4,10 +4,67 @@ import { HighlightSlot, LineupStatus } from "@prisma/client";
 import { requireUser } from "../core/auth.js";
 import { prisma } from "../core/prisma.js";
 import { getCaptainInfo } from "../services/captain.js";
+import {
+  getBallot,
+  listOpenVotingMatches,
+  saveBallot,
+  voterAccess,
+  VotingError,
+} from "../services/voting.js";
 import { liveBus } from "../services/live-bus.js";
 import { mapMatch, mapPlayer, mapTeam } from "../services/mappers.js";
 
 export async function captainRoutes(app: FastifyInstance) {
+  app.get("/api/captain/voter-access", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    return voterAccess(user.id);
+  });
+
+  app.get("/api/captain/voting", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    return listOpenVotingMatches(user.id);
+  });
+
+  app.get("/api/captain/matches/:id/votes", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    try {
+      const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+      return await getBallot(user.id, id);
+    } catch (error) {
+      if (error instanceof VotingError) {
+        return reply.code(error.statusCode).send({ error: error.message });
+      }
+      throw error;
+    }
+  });
+
+  app.put("/api/captain/matches/:id/votes", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    try {
+      const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+      const body = z
+        .object({
+          scores: z.array(
+            z.object({
+              playerId: z.string().uuid(),
+              score: z.number(),
+            }),
+          ),
+        })
+        .parse(request.body);
+      return await saveBallot(user.id, id, body.scores);
+    } catch (error) {
+      if (error instanceof VotingError) {
+        return reply.code(error.statusCode).send({ error: error.message });
+      }
+      throw error;
+    }
+  });
+
   app.get("/api/captain/me", async (request, reply) => {
     const user = await requireUser(request, reply);
     if (!user) return;

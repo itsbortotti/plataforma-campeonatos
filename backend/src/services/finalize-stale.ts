@@ -1,5 +1,6 @@
 import { prisma } from "../core/prisma.js";
 import { liveBus } from "./live-bus.js";
+import { ensureVotingWindow } from "./voting.js";
 
 const STALE_MS = 1000 * 60 * 60 * 4; // 4h
 
@@ -23,6 +24,7 @@ export async function finalizeStaleMatches() {
       data: { isRunning: false },
     });
     liveBus.publish(match.id, "match_status", { status: "finished" });
+    await ensureVotingWindow(match.id);
     count += 1;
   }
   return { finalized: count };

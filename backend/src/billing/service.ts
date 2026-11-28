@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { BillingMethod as PrismaBillingMethod } from "@prisma/client";
 import { prisma } from "../core/prisma.js";
 import { writeAudit } from "../services/audit.js";
@@ -494,6 +495,173 @@ export async function createSuspensionFine(
   };
 }
 
+export async function settleManually(
+  actor: BillingActor,
+  input: {
+    playerId: string;
+    kind: "subscription" | "suspension_fine";
+    method: "cash" | "pix";
+    paidAt: string;
+    note?: string | null;
+    month?: string | null;
+    seasonId?: string | null;
+  },
+) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.paidAt)) {
+    throw new BillingError(400, "Informe a data do pagamento.");
+  }
+  const player = await prisma.player.findUnique({ where: { id: input.playerId } });
+  if (!player) throw new BillingError(404, "Jogador não encontrado.");
+
+  let billing = await prisma.playerBilling.findUnique({
+    where: { playerId: player.id },
+  });
+  if (!billing) {
+    billing = await prisma.playerBilling.create({
+      data: { playerId: player.id },
+    });
+  }
+
+  const settings = await getOrCreateSettings();
+  const paidAt = new Date(`${input.paidAt}T15:00:00.000Z`);
+  const note = input.note?.trim() || null;
+  const manual = {
+    status: "received" as const,
+    paidAt,
+    settlementSource: "manual",
+    manualMethod: input.method,
+    manualNote: note,
+  };
+
+  if (input.kind === "subscription") {
+    if (!input.month || !/^\d{4}-\d{2}$/.test(input.month)) {
+      throw new BillingError(400, "Informe o mês da mensalidade.");
+    }
+    const existing = await prisma.billingCharge.findFirst({
+      where: {
+        playerBillingId: billing.id,
+        kind: "subscription",
+        referenceMonth: input.month,
+      },
+      orderBy: { dueDate: "desc" },
+    });
+    if (existing && (existing.status === "received" || existing.status === "confirmed")) {
+      throw new BillingError(409, "Esta mensalidade já está paga.");
+    }
+    const dueDay = String(settings.dueDay).padStart(2, "0");
+    const charge = existing
+      ? await prisma.billingCharge.update({
+          where: { id: existing.id },
+          data: manual,
+        })
+      : await prisma.billingCharge.create({
+          data: {
+            playerBillingId: billing.id,
+            asaasPaymentId: `manual_${randomUUID()}`,
+            kind: "subscription",
+            referenceMonth: input.month,
+            valueCents: settings.monthlyAmountCents,
+            billingType: input.method === "pix" ? "PIX" : "CASH",
+            dueDate: new Date(`${input.month}-${dueDay}T00:00:00.000Z`),
+            ...manual,
+          },
+        });
+    const repo = createPrismaBillingRepository();
+    const charges = await repo.listSubscriptionCharges(player.id);
+    await repo.setAccountStatus(player.id, deriveAccountStatus(charges, saoPauloDate()));
+    await writeAudit({
+      userId: actor.id,
+      userEmail: actor.email,
+      action: "update",
+      entityType: "billing_charge",
+      entityId: charge.id,
+      description: "Baixou mensalidade manualmente",
+      details: {
+        playerId: player.id,
+        month: input.month,
+        method: input.method,
+        paidAt: input.paidAt,
+        note,
+      },
+    });
+    return { ok: true, chargeId: charge.id, buyout: null as string | null };
+  }
+
+  if (!input.seasonId) throw new BillingError(400, "Informe a temporada da multa.");
+  const season = await prisma.season.findUnique({
+    where: { id: input.seasonId },
+    select: { id: true },
+  });
+  if (!season) throw new BillingError(404, "Temporada não encontrada.");
+
+  const existing = await prisma.billingCharge.findFirst({
+    where: {
+      playerBillingId: billing.id,
+      kind: "suspension_fine",
+      seasonId: season.id,
+      status: { in: ["pending", "overdue", "received", "confirmed"] },
+    },
+    orderBy: { createdAt: "desc" },
+  });
+  if (
+    existing &&
+    (existing.status === "received" || existing.status === "confirmed") &&
+    existing.cardResetId
+  ) {
+    throw new BillingError(409, "Esta multa já foi baixada e a suspensão já foi tratada.");
+  }
+
+  const month = input.month && /^\d{4}-\d{2}$/.test(input.month)
+    ? input.month
+    : input.paidAt.slice(0, 7);
+  const charge = existing
+    ? await prisma.billingCharge.update({
+        where: { id: existing.id },
+        data: {
+          ...manual,
+          referenceMonth: month,
+          seasonId: season.id,
+        },
+      })
+    : await prisma.billingCharge.create({
+        data: {
+          playerBillingId: billing.id,
+          asaasPaymentId: `manual_${randomUUID()}`,
+          kind: "suspension_fine",
+          referenceMonth: month,
+          valueCents: settings.suspensionFineCents,
+          billingType: input.method === "pix" ? "PIX" : "CASH",
+          dueDate: paidAt,
+          seasonId: season.id,
+          ...manual,
+        },
+      });
+
+  const buyout = await createPrismaBillingRepository().applySuspensionBuyout({
+    playerId: player.id,
+    seasonId: season.id,
+    asaasPaymentId: charge.asaasPaymentId,
+    reason: "Pagou a multa de suspensão (baixa manual)",
+  });
+  await writeAudit({
+    userId: actor.id,
+    userEmail: actor.email,
+    action: "update",
+    entityType: "billing_charge",
+    entityId: charge.id,
+    description: "Baixou multa de suspensão manualmente",
+    details: {
+      playerId: player.id,
+      seasonId: season.id,
+      method: input.method,
+      paidAt: input.paidAt,
+      note,
+      buyout,
+    },
+  });
+  return { ok: true, chargeId: charge.id, buyout };
+}
+
 export async function syncSubscriptionsFromAsaas() {
   const config = requireConfig();
   const client = createAsaasClient(config);
@@ -610,6 +778,9 @@ export async function getBillingOverview(input: {
             bankSlipUrl: subscription.bankSlipUrl,
             status: subscription.status as ChargeStatus,
             paidAt: subscription.paidAt?.toISOString() ?? null,
+            settlementSource: subscription.settlementSource,
+            manualMethod: subscription.manualMethod,
+            manualNote: subscription.manualNote,
           }
         : null,
       suspensionCharge: suspension
@@ -619,6 +790,9 @@ export async function getBillingOverview(input: {
             invoiceUrl: suspension.invoiceUrl,
             status: suspension.status as ChargeStatus,
             buyoutApplied: Boolean(suspension.cardResetId),
+            settlementSource: suspension.settlementSource,
+            manualMethod: suspension.manualMethod,
+            manualNote: suspension.manualNote,
           }
         : null,
     };

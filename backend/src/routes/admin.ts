@@ -10,6 +10,7 @@ import {
   OfficialRole,
   PlayerPosition,
   UserRole,
+  type Prisma,
 } from "@prisma/client";
 import { requireAdmin } from "../core/auth.js";
 import { prisma } from "../core/prisma.js";
@@ -24,6 +25,14 @@ import {
   assertLineupNotSuspended,
   getSuspensionsForMatch,
 } from "../services/suspensions.js";
+import { resolveKickoffInput } from "../services/kickoff.js";
+import { getSeasonDiscipline } from "../services/discipline.js";
+import {
+  createManualSuspension,
+  fulfillOpenManualSuspensions,
+} from "../services/manual-suspensions.js";
+import { ensureVotingWindow } from "../services/voting.js";
+import { registerVotingAdminRoutes } from "./voting-admin.js";
 import { resolveCompetitionRules } from "../services/competition-rules.js";
 import {
   getSystemSettings,
@@ -44,6 +53,8 @@ export async function adminRoutes(app: FastifyInstance) {
     if (!user) return;
     (request as unknown as { adminUser?: typeof user }).adminUser = user;
   });
+
+  registerVotingAdminRoutes(app);
 
   // ── Teams ──
   app.get("/api/admin/teams", async (request) => {
@@ -486,6 +497,7 @@ export async function adminRoutes(app: FastifyInstance) {
         seasonId: z.string().uuid(),
         round: z.number().int(),
         date: z.string(),
+        kickoffTime: z.string().nullable().optional(),
         homeTeamId: z.string().uuid(),
         awayTeamId: z.string().uuid(),
         venue: z.string().optional(),
@@ -501,11 +513,13 @@ export async function adminRoutes(app: FastifyInstance) {
         awayScore: z.number().int().nullable().optional(),
       })
       .parse(request.body);
+    const kickoff = resolveKickoffInput(body.date, body.kickoffTime);
     const match = await prisma.match.create({
       data: {
         seasonId: body.seasonId,
         round: body.round,
-        date: new Date(body.date),
+        date: kickoff.date,
+        hasKickoffTime: kickoff.hasKickoffTime,
         homeTeamId: body.homeTeamId,
         awayTeamId: body.awayTeamId,
         venue: body.venue ?? "",
@@ -543,6 +557,8 @@ export async function adminRoutes(app: FastifyInstance) {
       .object({
         round: z.number().int().optional(),
         date: z.string().optional(),
+        kickoffTime: z.string().nullable().optional(),
+        cancelReason: z.string().trim().min(3).max(500).optional(),
         homeTeamId: z.string().uuid().optional(),
         awayTeamId: z.string().uuid().optional(),
         homeScore: z.number().int().nullable().optional(),
@@ -582,8 +598,23 @@ export async function adminRoutes(app: FastifyInstance) {
       }
     }
 
+    if (body.status === "cancelled" && !body.cancelReason) {
+      return reply.code(400).send({
+        error: "Informe o motivo para cancelar a partida.",
+      });
+    }
+
+    const { kickoffTime: _ignoredKickoff, ...rest } = body;
+    void _ignoredKickoff;
+    let patch: Prisma.MatchUpdateInput = { ...rest };
+    if (body.date) {
+      const kickoff = resolveKickoffInput(body.date, body.kickoffTime);
+      patch.date = kickoff.date;
+      if (body.kickoffTime !== undefined) patch.hasKickoffTime = kickoff.hasKickoffTime;
+    } else {
+      delete patch.date;
+    }
     // W.O.: marca awarded + placar 3x0 padrão se não informado
-    let patch = { ...body, date: body.date ? new Date(body.date) : undefined };
     if (body.isWalkover && body.awardedToTeamId) {
       const existing = await prisma.match.findUnique({ where: { id } });
       const winner = body.awardedToTeamId;
@@ -616,6 +647,9 @@ export async function adminRoutes(app: FastifyInstance) {
       details: body,
     });
     if (body.status) liveBus.publish(id, "match_status", { status: body.status });
+    if (body.status === "finished") {
+      await ensureVotingWindow(id);
+    }
     if (body.homeScore !== undefined || body.awayScore !== undefined) {
       liveBus.publish(id, "match_score", {
         homeScore: match.homeScore,
@@ -674,6 +708,35 @@ export async function adminRoutes(app: FastifyInstance) {
       details: { status: "postponed", reason: body.reason },
     });
     liveBus.publish(id, "match_status", { status: "postponed" });
+    return mapMatch(match);
+  });
+
+  app.post("/api/admin/matches/:id/cancel", async (request, reply) => {
+    const admin = (request as unknown as { adminUser: { id: string; email: string } }).adminUser;
+    const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+    const body = z
+      .object({ reason: z.string().trim().min(3).max(500) })
+      .parse(request.body);
+    const existing = await prisma.match.findUnique({ where: { id } });
+    if (!existing) return reply.code(404).send({ error: "Partida não encontrada" });
+    if (existing.status === "cancelled") {
+      return reply.code(400).send({ error: "A partida já está cancelada." });
+    }
+    const match = await prisma.match.update({
+      where: { id },
+      data: { status: "cancelled", cancelReason: body.reason },
+      include: teamInclude,
+    });
+    await writeAudit({
+      userId: admin.id,
+      userEmail: admin.email,
+      action: "update",
+      entityType: "match",
+      entityId: id,
+      description: `Cancelou a partida da rodada ${match.round}: ${body.reason}`,
+      details: { status: "cancelled", reason: body.reason, previousStatus: existing.status },
+    });
+    liveBus.publish(id, "match_status", { status: "cancelled" });
     return mapMatch(match);
   });
 
@@ -1129,6 +1192,43 @@ export async function adminRoutes(app: FastifyInstance) {
     );
   });
 
+  app.get("/api/admin/seasons/:seasonId/discipline", async (request, reply) => {
+    const { seasonId } = z.object({ seasonId: z.string().uuid() }).parse(request.params);
+    const report = await getSeasonDiscipline(seasonId);
+    if (!report) return reply.code(404).send({ error: "Temporada não encontrada" });
+    return report;
+  });
+
+  app.post("/api/admin/seasons/:seasonId/manual-suspensions", async (request) => {
+    const admin = (request as unknown as { adminUser: { id: string; email: string } }).adminUser;
+    const { seasonId } = z.object({ seasonId: z.string().uuid() }).parse(request.params);
+    const body = z
+      .object({
+        playerId: z.string().uuid(),
+        teamId: z.string().uuid().nullable().optional(),
+        reason: z.string().trim().min(3).max(300),
+        games: z.number().int().min(1).max(10),
+      })
+      .parse(request.body);
+    const row = await createManualSuspension({
+      seasonId,
+      playerId: body.playerId,
+      teamId: body.teamId,
+      reason: body.reason,
+      games: body.games,
+    });
+    await writeAudit({
+      userId: admin.id,
+      userEmail: admin.email,
+      action: "create",
+      entityType: "manual_suspension",
+      entityId: row.id,
+      description: `Criou suspensão manual de ${body.games} jogo(s)`,
+      details: body,
+    });
+    return row;
+  });
+
   // ── Cards report helper (season events) ──
   app.get("/api/admin/seasons/:seasonId/cards", async (request) => {
     const { seasonId } = z.object({ seasonId: z.string().uuid() }).parse(request.params);
@@ -1166,18 +1266,24 @@ export async function adminRoutes(app: FastifyInstance) {
         playerId: z.string().uuid(),
         yellowCleared: z.number().int().min(0).optional(),
         redCleared: z.number().int().min(0).optional(),
+        clearsPending: z.boolean().optional(),
         reason: z.string().optional(),
       })
       .parse(request.body);
+    const clearsPending = body.clearsPending ?? false;
     const row = await prisma.cardReset.create({
       data: {
         seasonId,
         playerId: body.playerId,
         yellowCleared: body.yellowCleared ?? 0,
         redCleared: body.redCleared ?? 0,
+        clearsPending,
         reason: body.reason ?? "Cumpriu suspensão / zera acumulação",
       },
     });
+    if (clearsPending) {
+      await fulfillOpenManualSuspensions(prisma, seasonId, body.playerId);
+    }
     await writeAudit({
       userId: admin.id,
       userEmail: admin.email,

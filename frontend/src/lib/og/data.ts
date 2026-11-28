@@ -30,6 +30,7 @@ export type OgFixture = {
   id: string;
   round: number;
   date: string;
+  hasKickoffTime: boolean;
   venue: string;
   status: string;
   homeScore: number | null;
@@ -81,6 +82,7 @@ export function fixtureKicker(status: string): string {
   if (LIVE.has(status)) return "AO VIVO";
   if (FINISHED.has(status)) return "RESULTADO";
   if (status === "postponed") return "ADIADO";
+  if (status === "cancelled") return "CANCELADO";
   if (status === "abandoned") return "INTERROMPIDO";
   return "PRÓXIMO JOGO";
 }
@@ -103,6 +105,7 @@ async function toFixture(
     id: match.id,
     round: match.round,
     date: match.date,
+    hasKickoffTime: Boolean(match.hasKickoffTime),
     venue: clip(match.venue, 42),
     status: match.status,
     homeScore: match.homeScore,
@@ -318,6 +321,72 @@ export async function loadPlayerCard(id: string): Promise<OgPlayerCard | null> {
     assists,
     photo: await publicImageDataUrl(profile.photoUrl),
   };
+}
+
+export type OgNotesCard = {
+  title: string;
+  subtitle: string;
+  rows: Array<{
+    label: string;
+    nickname: string;
+    team: string;
+    rating: string;
+    accent?: boolean;
+  }>;
+};
+
+export async function loadNotesCard(
+  slug?: string | null,
+  matchId?: string | null,
+): Promise<OgNotesCard> {
+  const params = new URLSearchParams();
+  if (slug) params.set("slug", slug);
+  if (matchId) params.set("match", matchId);
+  const query = params.toString();
+  try {
+    const payload = await apiGet<{
+      match: {
+        round: number;
+        homeTeam: { shortName: string };
+        awayTeam: { shortName: string };
+        competitionName?: string;
+      } | null;
+      awards: Array<{
+        kind: string;
+        rank: number;
+        nickname: string | null;
+        teamShortName: string | null;
+        rating: number;
+      }>;
+    }>(`/api/awards/latest${query ? `?${query}` : ""}`);
+    const labels: Record<string, string> = {
+      craque: "Craque",
+      top3: "Top 3",
+      bola_murcha: "Bola murcha",
+    };
+    const rows = (payload.awards ?? [])
+      .filter((award) => award.kind === "craque" || award.kind === "top3" || award.kind === "bola_murcha")
+      .map((award) => ({
+        label:
+          award.kind === "top3"
+            ? `${labels.top3} · ${award.rank}º`
+            : labels[award.kind] ?? award.kind,
+        nickname: clip(award.nickname, 18) || "—",
+        team: clip(award.teamShortName, 16),
+        rating: award.rating.toFixed(1),
+        accent: award.kind === "craque" || award.kind === "bola_murcha",
+      }));
+    const match = payload.match;
+    return {
+      title: match ? `${match.homeTeam.shortName} x ${match.awayTeam.shortName}` : "Notas",
+      subtitle: match
+        ? `Rodada ${match.round}${match.competitionName ? ` · ${clip(match.competitionName, 28)}` : ""}`
+        : "Nenhuma premiação publicada",
+      rows,
+    };
+  } catch {
+    return { title: "Notas", subtitle: "Nenhuma premiação publicada", rows: [] };
+  }
 }
 
 export function sanitizeSlug(value: string | null): string | null {

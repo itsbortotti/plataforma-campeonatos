@@ -151,7 +151,9 @@ export default function RatingPage() {
           <p className="text-muted-foreground text-center max-w-lg mx-auto text-sm leading-relaxed mb-10">
             Cada jogador recebe uma nota de <strong className="text-foreground">3.0</strong> a{" "}
             <strong className="text-foreground">10.0</strong> baseada na performance individual,
-            resultado do time e importância das ações na partida.
+            resultado do time e importância das ações na partida. Depois do jogo, os
+            votantes da temporada dão a própria nota e a nota publicada mistura as
+            duas — no padrão, metade fórmula e metade média dos votos.
           </p>
 
           {/* Rating scale bar */}

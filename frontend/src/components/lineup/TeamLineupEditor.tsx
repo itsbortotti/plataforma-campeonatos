@@ -49,14 +49,18 @@ import { FieldView, type FieldLayout } from "./FieldView";
 
 export type SuspensionInfo = Pick<
   MatchSuspension,
-  "reason" | "gamesRemaining"
+  "reason" | "gamesRemaining" | "detail"
 >;
 
 function suspensionLabel(s: SuspensionInfo): string {
-  if (s.reason === "red_card") {
-    return `Suspenso (vermelho · ${s.gamesRemaining} jogo${s.gamesRemaining === 1 ? "" : "s"})`;
+  const games = `${s.gamesRemaining} jogo${s.gamesRemaining === 1 ? "" : "s"}`;
+  if (s.reason === "manual") {
+    return s.detail ? `Suspenso (manual · ${games} · ${s.detail})` : `Suspenso (manual · ${games})`;
   }
-  return `Suspenso (amarelos · ${s.gamesRemaining} jogo${s.gamesRemaining === 1 ? "" : "s"})`;
+  if (s.reason === "red_card") {
+    return `Suspenso (vermelho · ${games})`;
+  }
+  return `Suspenso (amarelos · ${games})`;
 }
 
 // ── Constants ──

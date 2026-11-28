@@ -9,7 +9,8 @@ export type MatchStatus =
   | "finished"
   | "postponed"
   | "awarded"
-  | "abandoned";
+  | "abandoned"
+  | "cancelled";
 
 export interface TimerSnapshot {
   elapsedSeconds: number;
@@ -38,6 +39,8 @@ export interface MatchWithTeams {
   seasonId: string;
   round: number;
   date: string;
+  hasKickoffTime?: boolean;
+  cancelReason?: string | null;
   homeTeamId: string;
   awayTeamId: string;
   homeScore: number | null;
@@ -281,10 +284,49 @@ export interface CardResetEntry {
   userEmail: string | null;
 }
 
+export interface CardIncident {
+  id: string;
+  type: "yellow_card" | "red_card";
+  matchId: string;
+  round: number;
+  date: string;
+  opponent: string;
+  cleared: boolean;
+  cancelled: boolean;
+}
+
 export interface CardReportEntry extends PlayerStatEntry {
   totalYellowCards: number;
   totalRedCards: number;
   lastResetAt: string | null;
+  gamesRemaining?: number;
+  suspensionReason?: "yellow_accumulation" | "red_card" | "manual" | null;
+  manualReason?: string | null;
+  incidents?: CardIncident[];
+}
+
+export interface DisciplinePlayerOption {
+  id: string;
+  nickname: string;
+  name: string;
+  position: string;
+  teamId: string | null;
+  teamName: string | null;
+}
+
+export interface PublicAward {
+  id: string;
+  kind: "craque" | "top3" | "top5" | "bola_murcha" | string;
+  rank: number;
+  playerId: string;
+  teamId: string;
+  rating: number;
+  nickname: string | null;
+  name: string | null;
+  photoUrl: string | null;
+  teamShortName: string | null;
+  teamName: string | null;
+  teamColor: string | null;
 }
 
 export interface PlayerCareerTotals {
@@ -367,6 +409,7 @@ type MatchDetail = {
   penalties: PenaltyKick[];
   ratings: MatchPlayerRating[];
   highlights: MatchHighlight[];
+  awards?: PublicAward[];
 };
 
 async function matchDetail(id: string): Promise<MatchDetail> {
@@ -795,10 +838,11 @@ export async function getTopAssists(
 
 export type MatchSuspension = {
   playerId: string;
-  reason: "yellow_accumulation" | "red_card";
+  reason: "yellow_accumulation" | "red_card" | "manual";
   gamesRemaining: number;
   yellowCards: number;
   redCards: number;
+  detail?: string | null;
 };
 
 export async function getMatchSuspensions(
@@ -841,6 +885,44 @@ export async function getSeasonCardResets(
   } catch {
     return [];
   }
+}
+
+export async function getMatchAwards(
+  _c: unknown,
+  matchId: string,
+): Promise<PublicAward[]> {
+  try {
+    const detail = await matchDetail(matchId);
+    return detail.awards ?? [];
+  } catch {
+    return [];
+  }
+}
+
+export async function getSeasonDiscipline(
+  _c: unknown,
+  seasonId: string,
+): Promise<{ entries: CardReportEntry[]; players: DisciplinePlayerOption[] }> {
+  const report = await apiGet<{
+    rows: Array<
+      CardReportEntry & {
+        goals?: number;
+        assists?: number;
+      }
+    >;
+    players: DisciplinePlayerOption[];
+  }>(`/api/admin/seasons/${seasonId}/discipline`);
+  return {
+    players: report.players,
+    entries: report.rows.map((row) => ({
+      ...row,
+      goals: row.goals ?? 0,
+      assists: row.assists ?? 0,
+      totalYellowCards: row.yellowCards,
+      totalRedCards: row.redCards,
+      lastResetAt: null,
+    })),
+  };
 }
 
 export async function getSeasonCardEntries(

@@ -13,14 +13,14 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Plus, CalendarClock, MoreHorizontal } from "lucide-react";
+import { Plus, CalendarClock, MoreHorizontal, Ban, Pencil } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { MatchDialog } from "./MatchDialog";
 import { ConfirmDialog } from "./ConfirmDialog";
-import { postponeMatch } from "@/app/admin/partidas/actions";
+import { cancelMatch, postponeMatch } from "@/app/admin/partidas/actions";
 import type { MatchWithTeams, Team } from "@/lib/queries";
-import { formatDate as formatDateBase } from "@/lib/format-date";
+import { formatMatchWhen } from "@/lib/format-date";
 import { cn } from "@/lib/utils";
 import {
   DropdownMenu,
@@ -38,6 +38,7 @@ const statusLabel: Record<string, string> = {
   postponed: "Adiada",
   awarded: "W.O.",
   abandoned: "Abandonada",
+  cancelled: "Cancelada",
 };
 
 const statusColor: Record<string, string> = {
@@ -49,6 +50,7 @@ const statusColor: Record<string, string> = {
   postponed: "bg-red-500/15 text-red-300 border-red-500/25",
   awarded: "bg-orange-500/15 text-orange-300 border-orange-500/25",
   abandoned: "bg-red-500/15 text-red-300 border-red-500/25",
+  cancelled: "bg-zinc-500/15 text-zinc-300 border-zinc-500/25",
 };
 
 type FilterId = "all" | "upcoming" | "live" | "finished";
@@ -95,12 +97,12 @@ function TeamCell({ team, reverse }: { team: Team; reverse?: boolean }) {
   );
 }
 
-function formatDate(iso: string) {
-  return formatDateBase(iso, {
-    day: "2-digit",
-    month: "2-digit",
-    year: "2-digit",
-  });
+function formatDate(match: MatchWithTeams) {
+  return formatMatchWhen(
+    match.date,
+    { day: "2-digit", month: "2-digit", year: "2-digit" },
+    Boolean(match.hasKickoffTime),
+  );
 }
 
 function primaryAction(match: MatchWithTeams): {
@@ -134,7 +136,8 @@ function matchesFilter(match: MatchWithTeams, filter: FilterId) {
     return (
       match.status === "finished" ||
       match.status === "awarded" ||
-      match.status === "abandoned"
+      match.status === "abandoned" ||
+      match.status === "cancelled"
     );
   return true;
 }
@@ -148,9 +151,13 @@ interface Props {
 export function MatchesTable({ matches, teams, seasonId }: Props) {
   const router = useRouter();
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [editing, setEditing] = useState<MatchWithTeams | null>(null);
   const [postponeTarget, setPostponeTarget] = useState<MatchWithTeams | null>(
     null,
   );
+  const [cancelTarget, setCancelTarget] = useState<MatchWithTeams | null>(null);
+  const [cancelling, startCancel] = useTransition();
+  const [cancelError, setCancelError] = useState<string | null>(null);
   const [postponing, startPostpone] = useTransition();
   const [postponeError, setPostponeError] = useState<string | null>(null);
   const [filter, setFilter] = useState<FilterId>("upcoming");
@@ -179,6 +186,21 @@ export function MatchesTable({ matches, teams, seasonId }: Props) {
     if (matches.length === 0) return 1;
     return Math.max(...matches.map((m) => m.round)) + 1;
   }, [matches]);
+
+  function handleCancelConfirm(reason: string) {
+    if (!cancelTarget) return;
+    startCancel(async () => {
+      const result = await cancelMatch(cancelTarget.id, reason);
+      if (result.success) {
+        toast.success("Partida cancelada. Ela sai da tabela e das suspensões.");
+        setCancelTarget(null);
+        setCancelError(null);
+      } else {
+        toast.error(result.error ?? "Erro ao cancelar partida");
+        setCancelError(result.error);
+      }
+    });
+  }
 
   function handlePostponeConfirm(reason: string) {
     if (!postponeTarget) return;
@@ -279,7 +301,7 @@ export function MatchesTable({ matches, teams, seasonId }: Props) {
                     <TeamCell team={match.awayTeam} />
                   </TableCell>
                   <TableCell className="text-muted-foreground text-sm tabular-nums">
-                    {formatDate(match.date)}
+                    {formatDate(match)}
                   </TableCell>
                   <TableCell>
                     <Badge
@@ -303,8 +325,7 @@ export function MatchesTable({ matches, teams, seasonId }: Props) {
                       >
                         {action.label}
                       </Link>
-                      {match.status === "scheduled" ||
-                      match.status === "lineups_set" ? (
+                      {match.status !== "cancelled" ? (
                         <DropdownMenu>
                           <DropdownMenuTrigger
                             render={(triggerProps) => (
@@ -322,12 +343,32 @@ export function MatchesTable({ matches, teams, seasonId }: Props) {
                           <DropdownMenuContent align="end">
                             <DropdownMenuItem
                               onClick={() => {
-                                setPostponeError(null);
-                                setPostponeTarget(match);
+                                setEditing(match);
                               }}
                             >
-                              <CalendarClock className="h-3.5 w-3.5 mr-2" />
-                              Adiar
+                              <Pencil className="h-3.5 w-3.5 mr-2" />
+                              Editar rodada e horário
+                            </DropdownMenuItem>
+                            {match.status === "scheduled" ||
+                            match.status === "lineups_set" ? (
+                              <DropdownMenuItem
+                                onClick={() => {
+                                  setPostponeError(null);
+                                  setPostponeTarget(match);
+                                }}
+                              >
+                                <CalendarClock className="h-3.5 w-3.5 mr-2" />
+                                Adiar
+                              </DropdownMenuItem>
+                            ) : null}
+                            <DropdownMenuItem
+                              onClick={() => {
+                                setCancelError(null);
+                                setCancelTarget(match);
+                              }}
+                            >
+                              <Ban className="h-3.5 w-3.5 mr-2" />
+                              Cancelar
                             </DropdownMenuItem>
                           </DropdownMenuContent>
                         </DropdownMenu>
@@ -349,6 +390,16 @@ export function MatchesTable({ matches, teams, seasonId }: Props) {
         open={dialogOpen}
         onOpenChange={setDialogOpen}
       />
+      <MatchDialog
+        match={editing}
+        teams={teams}
+        seasonId={seasonId}
+        nextRound={nextRound}
+        open={editing !== null}
+        onOpenChange={(open) => {
+          if (!open) setEditing(null);
+        }}
+      />
 
       <ConfirmDialog
         open={postponeTarget !== null}
@@ -365,6 +416,21 @@ export function MatchesTable({ matches, teams, seasonId }: Props) {
         onConfirm={handlePostponeConfirm}
         loading={postponing}
         error={postponeError}
+      />
+      <ConfirmDialog
+        open={cancelTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setCancelTarget(null);
+            setCancelError(null);
+          }
+        }}
+        title={`Cancelar partida da rodada ${cancelTarget?.round ?? ""}?`}
+        description={`A partida ${cancelTarget?.homeTeam.shortName ?? ""} x ${cancelTarget?.awayTeam.shortName ?? ""} fica com o status Cancelada. Ela deixa de contar na tabela e não cumpre nem gera suspensão. O número das outras rodadas não muda.`}
+        confirmLabel="Cancelar partida"
+        onConfirm={handleCancelConfirm}
+        loading={cancelling}
+        error={cancelError}
       />
     </>
   );

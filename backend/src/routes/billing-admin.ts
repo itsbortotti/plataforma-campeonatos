@@ -9,6 +9,7 @@ import {
   createSuspensionFine,
   getBillingOverview,
   saveBillingSettings,
+  settleManually,
   subscribePlayer,
   syncSubscriptionsFromAsaas,
 } from "../billing/service.js";
@@ -121,6 +122,30 @@ export async function billingAdminRoutes(app: FastifyInstance) {
         actor(request as { adminUser?: AuthUser }),
         playerId,
       );
+    } catch (error) {
+      return sendKnownError(reply, error);
+    }
+  });
+
+  app.post("/api/admin/billing/players/:playerId/manual-settlement", async (request, reply) => {
+    try {
+      const { playerId } = z
+        .object({ playerId: z.string().uuid() })
+        .parse(request.params);
+      const body = z
+        .object({
+          kind: z.enum(["subscription", "suspension_fine"]),
+          method: z.enum(["cash", "pix"]),
+          paidAt: z.string(),
+          note: z.string().max(500).optional().nullable(),
+          month: z.string().optional().nullable(),
+          seasonId: z.string().uuid().optional().nullable(),
+        })
+        .parse(request.body);
+      return await settleManually(actor(request as { adminUser?: AuthUser }), {
+        playerId,
+        ...body,
+      });
     } catch (error) {
       return sendKnownError(reply, error);
     }

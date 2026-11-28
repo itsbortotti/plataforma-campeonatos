@@ -73,6 +73,8 @@ export type BillingOverview = {
       bankSlipUrl: string | null;
       status: string;
       paidAt: string | null;
+      settlementSource?: string;
+      manualMethod?: string | null;
     };
     suspensionCharge: null | {
       valueCents: number;
@@ -80,6 +82,8 @@ export type BillingOverview = {
       invoiceUrl: string | null;
       status: string;
       buyoutApplied: boolean;
+      settlementSource?: string;
+      manualMethod?: string | null;
     };
   }>;
 };
@@ -153,6 +157,7 @@ export function MensalidadesPanel({
   const [busy, setBusy] = useState<string | null>(null);
   const [subscribeFor, setSubscribeFor] = useState<BillingOverview["players"][number] | null>(null);
   const [fineFor, setFineFor] = useState<BillingOverview["players"][number] | null>(null);
+  const [settleFor, setSettleFor] = useState<BillingOverview["players"][number] | null>(null);
 
   const players = useMemo(() => {
     const text = query.trim().toLowerCase();
@@ -199,7 +204,8 @@ export function MensalidadesPanel({
     <div className="space-y-6">
       {!overview.configured ? (
         <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm">
-          Asaas desativado neste servidor. O site continua no ar. Para cobrar,
+          Asaas desativado neste servidor. O site continua no ar e a baixa
+          manual (dinheiro ou Pix direto) funciona. Para cobrar pelo Asaas,
           defina <code>ASAAS_API_KEY</code>, <code>ASAAS_WEBHOOK_TOKEN</code> e{" "}
           <code>ASAAS_ENV</code> (<code>sandbox</code> ou <code>production</code>) no
           serviço da API no Render e faça um novo deploy.
@@ -354,6 +360,11 @@ export function MensalidadesPanel({
                   </TableCell>
                   <TableCell>
                     <StatusBadge status={player.monthStatus} />
+                    {player.charge?.manualMethod ? (
+                      <div className="mt-1 text-xs text-muted-foreground">
+                        Baixa manual · {player.charge.manualMethod === "cash" ? "dinheiro" : "Pix direto"}
+                      </div>
+                    ) : null}
                     {player.suspensionCharge ? (
                       <div className="mt-1 text-xs text-muted-foreground">
                         Multa{" "}
@@ -363,6 +374,9 @@ export function MensalidadesPanel({
                               player.suspensionCharge.status === "confirmed"
                             ? "paga, sem liberar (regra desligada na hora)"
                             : "em aberto"}
+                        {player.suspensionCharge.manualMethod
+                          ? ` · ${player.suspensionCharge.manualMethod === "cash" ? "dinheiro" : "Pix direto"}`
+                          : ""}
                       </div>
                     ) : null}
                   </TableCell>
@@ -475,6 +489,14 @@ export function MensalidadesPanel({
                           .toFixed(0)
                           .replace(".", ",")}
                       </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={busy === `settle-${player.playerId}`}
+                        onClick={() => setSettleFor(player)}
+                      >
+                        Baixa manual
+                      </Button>
                     </div>
                   </TableCell>
                 </TableRow>
@@ -533,7 +555,143 @@ export function MensalidadesPanel({
           });
         }}
       />
+
+      <SettleDialog
+        key={settleFor?.playerId ?? "baixa"}
+        player={settleFor}
+        month={overview.month}
+        seasonId={seasonId}
+        buyoutEnabled={overview.settings.suspensionBuyoutEnabled}
+        onOpenChange={(open) => {
+          if (!open) setSettleFor(null);
+        }}
+        onSubmit={(body) => {
+          if (!settleFor) return;
+          void run(`settle-${settleFor.playerId}`, async () => {
+            const result = await apiPost<{ buyout: string | null }>(
+              `/api/admin/billing/players/${settleFor.playerId}/manual-settlement`,
+              body,
+            );
+            const released = result.buyout === "applied";
+            toast.success(
+              released
+                ? "Baixa registrada e a suspensão foi liberada."
+                : "Baixa manual registrada.",
+            );
+            setSettleFor(null);
+          });
+        }}
+      />
     </div>
+  );
+}
+
+function SettleDialog({
+  player,
+  month,
+  seasonId,
+  buyoutEnabled,
+  onOpenChange,
+  onSubmit,
+}: {
+  player: BillingOverview["players"][number] | null;
+  month: string;
+  seasonId: string;
+  buyoutEnabled: boolean;
+  onOpenChange: (open: boolean) => void;
+  onSubmit: (body: {
+    kind: "subscription" | "suspension_fine";
+    method: "cash" | "pix";
+    paidAt: string;
+    note?: string;
+    month: string;
+    seasonId?: string;
+  }) => void;
+}) {
+  const [kind, setKind] = useState<"subscription" | "suspension_fine">("subscription");
+  const [method, setMethod] = useState<"cash" | "pix">("pix");
+  const [paidAt, setPaidAt] = useState(() => new Date().toISOString().slice(0, 10));
+  const [note, setNote] = useState("");
+
+  return (
+    <Dialog open={Boolean(player)} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Baixa manual · {player?.nickname}</DialogTitle>
+          <DialogDescription>
+            Dinheiro ou Pix direto, sem passar pelo Asaas. A data, a forma e a
+            observação ficam na auditoria.
+          </DialogDescription>
+        </DialogHeader>
+        <form
+          className="space-y-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            onSubmit({
+              kind,
+              method,
+              paidAt,
+              note: note.trim() || undefined,
+              month,
+              seasonId: kind === "suspension_fine" ? seasonId : undefined,
+            });
+          }}
+        >
+          <Field label="O que foi pago" id="settle-kind">
+            <select
+              id="settle-kind"
+              className="h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm"
+              value={kind}
+              onChange={(event) =>
+                setKind(event.target.value as "subscription" | "suspension_fine")
+              }
+            >
+              <option value="subscription">Mensalidade do mês</option>
+              <option value="suspension_fine">Multa de suspensão</option>
+            </select>
+          </Field>
+          <Field label="Forma" id="settle-method">
+            <select
+              id="settle-method"
+              className="h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm"
+              value={method}
+              onChange={(event) => setMethod(event.target.value as "cash" | "pix")}
+            >
+              <option value="pix">Pix direto</option>
+              <option value="cash">Dinheiro</option>
+            </select>
+          </Field>
+          <Field label="Data" id="settle-date">
+            <Input
+              id="settle-date"
+              type="date"
+              value={paidAt}
+              onChange={(event) => setPaidAt(event.target.value)}
+              required
+            />
+          </Field>
+          <Field label="Observação" id="settle-note">
+            <Input
+              id="settle-note"
+              value={note}
+              onChange={(event) => setNote(event.target.value)}
+              placeholder="Quem recebeu, comprovante..."
+            />
+          </Field>
+          {kind === "suspension_fine" ? (
+            <p className="text-xs text-muted-foreground">
+              {buyoutEnabled
+                ? "A regra está ligada: esta baixa libera a suspensão, como o pagamento no Asaas."
+                : "A compra da suspensão está desligada. A baixa fica registrada e a suspensão continua."}
+              {!seasonId ? " Selecione a temporada no topo antes de baixar a multa." : ""}
+            </p>
+          ) : null}
+          <Button type="submit" disabled={kind === "suspension_fine" && !seasonId}>
+            Registrar pagamento
+          </Button>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 

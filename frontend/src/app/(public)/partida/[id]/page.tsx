@@ -9,6 +9,7 @@ import {
   getMatchTimer,
   getShootoutState,
   getMatchRatings,
+  getMatchAwards,
   type MatchStatus,
 } from "@/lib/queries";
 import { resolveCompetitionSlugForSeason } from "@/lib/competition-routes";
@@ -16,7 +17,7 @@ import { PublicMatchBoard } from "@/components/match/PublicMatchBoard";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { pageMetadata } from "@/lib/seo";
-import { formatDate } from "@/lib/format-date";
+import { formatMatchWhen } from "@/lib/format-date";
 
 export async function generateMetadata({
   params,
@@ -44,11 +45,11 @@ export async function generateMetadata({
   const headline = played
     ? `${home} ${match.homeScore ?? 0} x ${match.awayScore ?? 0} ${away}`
     : `${match.homeTeam.name} x ${match.awayTeam.name}`;
-  const when = formatDate(match.date, {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
+  const when = formatMatchWhen(
+    match.date,
+    { day: "2-digit", month: "short", year: "numeric" },
+    Boolean(match.hasKickoffTime),
+  );
   const place = match.venue ? ` · ${match.venue}` : "";
   return pageMetadata({
     title: `${headline} · Rodada ${match.round}`,
@@ -85,6 +86,7 @@ export default async function PartidaPage({
     timer,
     shootout,
     ratings,
+    awards,
     competitionSlug,
   ] = await Promise.all([
     getMatchEvents(null, match.id),
@@ -94,6 +96,7 @@ export default async function PartidaPage({
     getMatchTimer(null, match.id),
     getShootoutState(null, match.seasonId),
     getMatchRatings(null, match.id),
+    getMatchAwards(null, match.id),
     resolveCompetitionSlugForSeason(match.seasonId),
   ]);
 
@@ -130,6 +133,7 @@ export default async function PartidaPage({
           initialAwayScore={match.awayScore ?? 0}
           shootout={showShootout ? shootout : null}
           ratings={ratings}
+          awards={awards}
           youtubeUrl={match.youtubeUrl}
         />
 
