@@ -7,6 +7,7 @@ import {
 import { prisma } from "../core/prisma.js";
 import { fulfillOpenManualSuspensions } from "../services/manual-suspensions.js";
 import type { AccountStatus, ChargeStatus } from "./domain.js";
+import { awardPaidOnTimeForChargeId } from "../community/paid-on-time.js";
 import type {
   BillingRepository,
   ChargeSnapshot,
@@ -136,6 +137,7 @@ export function createPrismaBillingRepository(): BillingRepository {
             data: { ...data, asaasPaymentId: input.asaasPaymentId },
             include: { playerBilling: { select: { playerId: true } } },
           });
+      await awardPaidOnTimeForChargeId(row.id);
       return snapshotFrom(row);
     },
 
@@ -145,11 +147,11 @@ export function createPrismaBillingRepository(): BillingRepository {
           kind: "subscription",
           playerBilling: { playerId },
         },
-        select: { status: true, dueDate: true },
+        select: { status: true, dueDate: true, waivedAt: true },
       });
       return rows.map((row) => ({
         kind: "subscription" as const,
-        status: row.status as ChargeStatus,
+        status: (row.waivedAt ? "received" : row.status) as ChargeStatus,
         dueDate: dateKey(row.dueDate),
       }));
     },

@@ -8,6 +8,7 @@ import {
   Shield,
   ScrollText,
   Wallet,
+  Medal,
   Menu,
   ArrowLeft,
   PanelLeftClose,
@@ -66,6 +67,7 @@ const navGroups: NavGroup[] = [
       { href: "/admin/campeonatos", label: "Campeonatos", icon: Trophy },
       { href: "/admin/times", label: "Times", icon: Shield },
       { href: "/admin/mensalidades", label: "Mensalidades", icon: Wallet },
+      { href: "/admin/comunidade", label: "Comunidade SFL", icon: Medal },
     ],
   },
   {

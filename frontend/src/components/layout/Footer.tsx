@@ -75,6 +75,14 @@ export function Footer() {
                 </li>
                 <li>
                   <Link
+                    href="/comunidade"
+                    className="hover:text-white transition-colors"
+                  >
+                    Comunidade
+                  </Link>
+                </li>
+                <li>
+                  <Link
                     href="/loja"
                     className="hover:text-white transition-colors"
                   >

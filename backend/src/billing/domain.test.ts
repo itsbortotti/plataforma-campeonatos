@@ -120,6 +120,21 @@ describe("status da cobrança", () => {
     ).toBe("paid");
   });
 
+  it("trata isenção da Comunidade SFL como mensalidade isenta", () => {
+    expect(
+      monthStatusOf(
+        { status: "pending", dueDate: "2026-12-01", waived: true },
+        today,
+      ),
+    ).toBe("waived");
+    expect(
+      monthStatusOf(
+        { status: "overdue", dueDate: "2026-11-10", waived: true },
+        today,
+      ),
+    ).toBe("waived");
+  });
+
   it("marca pendente vencido como atrasado", () => {
     expect(
       mapAsaasChargeStatus(

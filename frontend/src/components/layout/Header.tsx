@@ -28,6 +28,11 @@ const navItems = [
       p === "/campeonatos" || p.startsWith("/campeonato/"),
   },
   {
+    href: "/comunidade",
+    label: "Comunidade",
+    match: (p: string) => p === "/comunidade" || p.startsWith("/comunidade/"),
+  },
+  {
     href: "/loja",
     label: "Loja",
     match: (p: string) => p === "/loja" || p.startsWith("/loja/"),
