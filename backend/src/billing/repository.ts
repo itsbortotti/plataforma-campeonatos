@@ -63,6 +63,7 @@ export interface BillingRepository {
     playerId: string;
     seasonId: string;
     asaasPaymentId: string;
+    reason?: string;
   }): Promise<"applied" | "already" | "skipped">;
 }
 

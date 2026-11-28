@@ -1,6 +1,6 @@
 /* eslint-disable @next/next/no-img-element */
 import type { ReactElement } from "react";
-import { formatDate } from "@/lib/format-date";
+import { formatMatchWhen } from "@/lib/format-date";
 import {
   fixtureKicker,
   showsScore,
@@ -18,12 +18,16 @@ const GOLD = "#FBBF24";
 const MUTED = "#C9D2E3";
 const LINE = "rgba(255,255,255,0.14)";
 
-function formatWhen(date: string): string {
-  return formatDate(date, {
-    weekday: "short",
-    day: "2-digit",
-    month: "short",
-  });
+function formatWhen(date: string, hasKickoffTime = false): string {
+  return formatMatchWhen(
+    date,
+    {
+      weekday: "short",
+      day: "2-digit",
+      month: "short",
+    },
+    hasKickoffTime,
+  );
 }
 
 function scoreText(fixture: OgFixture): string {
@@ -32,7 +36,7 @@ function scoreText(fixture: OgFixture): string {
 }
 
 function metaLine(fixture: OgFixture): string {
-  const when = formatWhen(fixture.date);
+  const when = formatWhen(fixture.date, fixture.hasKickoffTime);
   if (fixture.status === "postponed") {
     return fixture.venue ? `Adiado · ${fixture.venue}` : "Adiado";
   }
@@ -859,6 +863,99 @@ export function ogPlayer({
             )}
           </div>
         </div>
+      </div>
+    </Shell>
+  );
+}
+
+export type OgNoteRow = {
+  label: string;
+  nickname: string;
+  team: string;
+  rating: string;
+  accent?: boolean;
+};
+
+export function storyNotes({
+  siteName,
+  title,
+  subtitle,
+  rows,
+  width,
+  height,
+}: {
+  siteName: string;
+  title: string;
+  subtitle: string;
+  rows: OgNoteRow[];
+  width: number;
+  height: number;
+}): ReactElement {
+  return (
+    <Shell width={width} height={height}>
+      <div
+        style={{
+          display: "flex",
+          flexDirection: "column",
+          flex: 1,
+          padding: "48px 64px 40px",
+        }}
+      >
+        <BrandRow siteName={siteName} detail="Notas" />
+        <div style={{ display: "flex", marginTop: 28 }}>
+          <Chip label="NOTAS DA RODADA" />
+        </div>
+        <div style={{ display: "flex", marginTop: 28, fontSize: 48, fontWeight: 700 }}>
+          {title}
+        </div>
+        <div style={{ display: "flex", marginTop: 8, fontSize: 24, color: MUTED }}>
+          {subtitle}
+        </div>
+        {rows.length === 0 ? (
+          <EmptyCopy title="Sem notas" text="As premiações aparecem depois da publicação." />
+        ) : (
+          <div style={{ display: "flex", flexDirection: "column", marginTop: 28 }}>
+            {rows.map((row) => (
+              <div
+                key={`${row.label}-${row.nickname}`}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  height: 78,
+                  borderTop: `1px solid ${LINE}`,
+                }}
+              >
+                <div
+                  style={{
+                    width: 220,
+                    display: "flex",
+                    fontSize: 22,
+                    fontWeight: 700,
+                    color: row.accent ? GOLD : MUTED,
+                  }}
+                >
+                  {row.label}
+                </div>
+                <div style={{ display: "flex", flex: 1, flexDirection: "column" }}>
+                  <div style={{ display: "flex", fontSize: 30, fontWeight: 700 }}>
+                    {row.nickname}
+                  </div>
+                  <div style={{ display: "flex", fontSize: 18, color: MUTED }}>{row.team}</div>
+                </div>
+                <div
+                  style={{
+                    display: "flex",
+                    fontSize: 36,
+                    fontWeight: 700,
+                    color: row.accent ? GOLD : "white",
+                  }}
+                >
+                  {row.rating}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </Shell>
   );

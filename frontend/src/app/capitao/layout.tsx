@@ -1,6 +1,8 @@
 import Image from "next/image";
 import Link from "next/link";
-import { requireCaptain } from "@/lib/captain";
+import { redirect } from "next/navigation";
+import { getCaptainInfo } from "@/lib/captain";
+import { apiGet } from "@/lib/api-server";
 import { getTeams } from "@/lib/queries";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { UserMenu } from "@/components/UserMenu";
@@ -12,9 +14,26 @@ export default async function CaptainLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const captain = await requireCaptain();
+  try {
+    await apiGet("/api/auth/me");
+  } catch {
+    redirect("/time/login");
+  }
+  const captain = await getCaptainInfo();
+  let voterLabel: string | null = null;
+  if (!captain) {
+    try {
+      const access = await apiGet<{ ok: boolean; label: string | null }>(
+        "/api/captain/voter-access",
+      );
+      if (!access.ok) redirect("/time/login?erro=sem-acesso");
+      voterLabel = access.label;
+    } catch {
+      redirect("/time/login?erro=sem-acesso");
+    }
+  }
   const teams = await getTeams();
-  const team = teams.find((t) => t.id === captain.teamId);
+  const team = captain ? teams.find((t) => t.id === captain.teamId) : null;
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -36,11 +55,19 @@ export default async function CaptainLayout({
           </div>
         )}
         <div className="flex-1">
-          <h1 className="text-sm font-bold">{team?.name ?? "Meu time"}</h1>
+          <h1 className="text-sm font-bold">
+            {team?.name ?? voterLabel ?? "Votação"}
+          </h1>
           <p className="text-[10px] text-muted-foreground">
-            Painel do time (capitão / comissão)
+            {captain ? "Painel do time (capitão / comissão)" : "Notas da rodada"}
           </p>
         </div>
+        <Link
+          href="/capitao/notas"
+          className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+        >
+          Notas
+        </Link>
         <Link
           href="/"
           className={cn(buttonVariants({ variant: "outline", size: "sm" }))}

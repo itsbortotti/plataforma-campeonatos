@@ -316,7 +316,7 @@ export async function computePlayerStats(seasonId: string) {
     include: {
       player: true,
       team: true,
-      match: { select: { seasonId: true, date: true } },
+      match: { select: { seasonId: true, date: true, status: true } },
     },
   });
 
@@ -427,6 +427,7 @@ export async function computePlayerStats(seasonId: string) {
       map.set(e.playerId, row);
     }
     if (!row) continue;
+    if (e.match.status === "cancelled") continue;
 
     const resetAt = lastResetByPlayer.get(e.playerId);
     const eventAt = e.match.date;
@@ -443,7 +444,7 @@ export async function computePlayerStats(seasonId: string) {
   // Assists
   const assists = await prisma.matchEvent.findMany({
     where: {
-      match: { seasonId },
+      match: { seasonId, status: { not: "cancelled" } },
       assistPlayerId: { not: null },
       type: { in: ["goal", "penalty_goal"] },
     },

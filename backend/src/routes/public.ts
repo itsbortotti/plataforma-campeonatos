@@ -10,6 +10,7 @@ import {
   mapTeam,
 } from "../services/mappers.js";
 import { buildPlayerProfile } from "../services/player-profile.js";
+import { getPublishedAwards } from "../services/voting.js";
 import { computePlayerStats, computeStandings } from "../services/standings.js";
 import { getSystemSettings } from "../services/system-settings.js";
 
@@ -326,6 +327,7 @@ export async function publicRoutes(app: FastifyInstance) {
           }
         : null,
       penalties: penalties.map(mapPenalty),
+      awards: await getPublishedAwards(id),
       ratings,
       highlights: highlights.map((h) => ({
         id: h.id,
@@ -336,6 +338,62 @@ export async function publicRoutes(app: FastifyInstance) {
         givenByTeamId: h.givenByTeamId,
         player: h.player ? mapPlayer(h.player) : null,
       })),
+    };
+  });
+
+  app.get("/api/awards/latest", async (request) => {
+    const query = z
+      .object({
+        slug: z.string().optional(),
+        match: z.string().uuid().optional(),
+      })
+      .parse(request.query);
+
+    const match = query.match
+      ? await prisma.match.findUnique({
+          where: { id: query.match },
+          include: {
+            homeTeam: true,
+            awayTeam: true,
+            season: { include: { competition: true } },
+          },
+        })
+      : await (async () => {
+          const competition = query.slug
+            ? await prisma.competition.findUnique({ where: { slug: query.slug } })
+            : await prisma.competition.findFirst({
+                where: { isActive: true },
+                orderBy: { createdAt: "asc" },
+              });
+          if (!competition) return null;
+          const season = await prisma.season.findFirst({
+            where: { competitionId: competition.id, isCurrent: true },
+          });
+          if (!season) return null;
+          const window = await prisma.matchVotingWindow.findFirst({
+            where: { status: "published", match: { seasonId: season.id } },
+            orderBy: { publishedAt: "desc" },
+          });
+          if (!window) return null;
+          return prisma.match.findUnique({
+            where: { id: window.matchId },
+            include: {
+              homeTeam: true,
+              awayTeam: true,
+              season: { include: { competition: true } },
+            },
+          });
+        })();
+
+    if (!match) return { match: null, awards: [] };
+    const awards = await getPublishedAwards(match.id);
+    return {
+      match: {
+        ...mapMatch(match),
+        competitionName: match.season.competition.name,
+        seasonName: match.season.name,
+      },
+      awards,
     };
   });
 

@@ -12,6 +12,7 @@ function matchPayload(formData: FormData) {
     seasonId: String(formData.get("seasonId") ?? ""),
     round: Number(formData.get("round")),
     date: String(formData.get("date") ?? ""),
+    kickoffTime: String(formData.get("kickoffTime") ?? "") || null,
     homeTeamId: String(formData.get("homeTeamId") ?? ""),
     awayTeamId: String(formData.get("awayTeamId") ?? ""),
     youtubeUrl: String(formData.get("youtubeUrl") ?? "") || null,
@@ -93,6 +94,21 @@ export async function postponeMatch(id: string, reason: string) {
   try {
     await apiPost(`/api/admin/matches/${id}/postpone`, { reason });
     revalidatePath("/admin/partidas");
+    revalidatePath("/", "layout");
+    return { success: true as const };
+  } catch (e) {
+    return {
+      success: false as const,
+      error: e instanceof Error ? e.message : "Erro",
+    };
+  }
+}
+
+export async function cancelMatch(id: string, reason: string) {
+  try {
+    await apiPost(`/api/admin/matches/${id}/cancel`, { reason });
+    revalidatePath("/admin/partidas");
+    revalidatePath(`/admin/partidas/${id}`);
     revalidatePath("/", "layout");
     return { success: true as const };
   } catch (e) {

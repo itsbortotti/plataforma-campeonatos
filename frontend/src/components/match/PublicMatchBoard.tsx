@@ -16,11 +16,12 @@ import { elapsedToDisplayMinute } from "@/lib/match-time";
 import { useShootoutKicks } from "@/lib/useShootoutKicks";
 import { extractYoutubeVideoId } from "@/lib/youtube";
 import { PenaltyScoreboard } from "@/components/match/PenaltyScoreboard";
-import { formatDate as formatDateBase } from "@/lib/format-date";
+import { formatMatchWhen } from "@/lib/format-date";
 import type {
   MatchEvent,
   MatchLineupPlayer,
   MatchPlayerRating,
+  PublicAward,
   MatchStatus,
   MatchWithTeams,
   PenaltyKick,
@@ -176,14 +177,25 @@ function AssistIcon() {
   );
 }
 
-function formatDate(dateStr: string): string {
-  return formatDateBase(dateStr, {
-    weekday: "long",
-    day: "2-digit",
-    month: "long",
-    year: "numeric",
-  });
+function formatDate(dateStr: string, hasKickoffTime = false): string {
+  return formatMatchWhen(
+    dateStr,
+    {
+      weekday: "long",
+      day: "2-digit",
+      month: "long",
+      year: "numeric",
+    },
+    hasKickoffTime,
+  );
 }
+
+const AWARD_LABEL: Record<string, string> = {
+  craque: "Craque do jogo",
+  top3: "Top 3",
+  top5: "Top 5",
+  bola_murcha: "Bola murcha",
+};
 
 interface SubEntry {
   minute: number;
@@ -284,6 +296,7 @@ interface Props {
   initialAwayScore: number;
   shootout?: ShootoutState | null;
   ratings?: MatchPlayerRating[];
+  awards?: PublicAward[];
   youtubeUrl?: string | null;
 }
 
@@ -298,6 +311,7 @@ export function PublicMatchBoard({
   initialAwayScore,
   shootout,
   ratings,
+  awards = [],
   youtubeUrl,
 }: Props) {
   const { timer, status, homeScore, awayScore, events } = useLiveMatch({
@@ -411,7 +425,7 @@ export function PublicMatchBoard({
               Rodada {match.round}
             </p>
             <p className="mt-1 text-sm text-white/70 capitalize">
-              {formatDate(match.date)}
+              {formatDate(match.date, Boolean(match.hasKickoffTime))}
             </p>
             {match.venue ? (
               <p className="mt-0.5 text-xs text-white/45">{match.venue}</p>
@@ -547,6 +561,40 @@ export function PublicMatchBoard({
           ) : null}
         </div>
       </section>
+
+      {awards.length > 0 ? (
+        <section className="mt-5 rounded-2xl border border-border/50 bg-card/70 p-4 sm:p-5">
+          <h2 className="text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground mb-3">
+            Premiações
+          </h2>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {awards
+              .filter((award) => award.kind !== "top5")
+              .map((award) => (
+                <div
+                  key={award.id}
+                  className="flex items-center justify-between gap-3 rounded-lg border border-border/40 px-3 py-2"
+                >
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
+                      {AWARD_LABEL[award.kind] ?? award.kind}
+                      {award.kind === "top3" ? ` · ${award.rank}º` : ""}
+                    </p>
+                    <p className="text-sm font-semibold truncate">
+                      {award.nickname}
+                      {award.teamShortName ? (
+                        <span className="ml-2 text-xs font-normal text-muted-foreground">
+                          {award.teamShortName}
+                        </span>
+                      ) : null}
+                    </p>
+                  </div>
+                  <span className="font-black tabular-nums">{award.rating.toFixed(1)}</span>
+                </div>
+              ))}
+          </div>
+        </section>
+      ) : null}
 
       {showBoard ? (
         <div className="grid gap-5 lg:grid-cols-12">

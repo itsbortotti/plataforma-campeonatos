@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { toast } from "sonner";
 import {
@@ -20,14 +21,23 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import {
+  createManualSuspension,
   resolvePlayerCards,
   undoLastCardReset,
 } from "@/app/admin/cartoes/actions";
-import type { CardReportEntry, CardResetEntry, Team } from "@/lib/queries";
+import type {
+  CardReportEntry,
+  CardResetEntry,
+  DisciplinePlayerOption,
+  Team,
+} from "@/lib/queries";
+import { formatMatchWhen } from "@/lib/format-date";
+import { Input } from "@/components/ui/input";
 
 interface Props {
   readonly entries: CardReportEntry[];
   readonly resets: CardResetEntry[];
+  readonly players?: DisciplinePlayerOption[];
   readonly seasonId: string;
   readonly seasonName: string;
 }
@@ -41,7 +51,21 @@ interface TeamGroup {
 }
 
 function isSuspended(entry: CardReportEntry, yellowLimit = 3): boolean {
+  if (typeof entry.gamesRemaining === "number") return entry.gamesRemaining > 0;
   return entry.redCards > 0 || entry.yellowCards >= yellowLimit;
+}
+
+function suspensionText(entry: CardReportEntry): string {
+  const games = entry.gamesRemaining ?? 1;
+  const gamesLabel = `falta ${games} jogo${games === 1 ? "" : "s"}`;
+  const base =
+    entry.suspensionReason === "manual"
+      ? "Suspensão manual"
+      : entry.suspensionReason === "yellow_accumulation" || entry.redCards === 0
+        ? "Suspenso por acumulação de amarelos"
+        : "Suspenso por vermelho";
+  const detail = entry.manualReason ? ` · ${entry.manualReason}` : "";
+  return `${base} · ${gamesLabel}${detail}`;
 }
 
 function groupByTeam(entries: CardReportEntry[]): TeamGroup[] {
@@ -156,13 +180,24 @@ function CardStack({
 
 type CardFilter = "suspended" | "all";
 
-export function CardsReport({ entries, resets, seasonId, seasonName }: Props) {
+export function CardsReport({
+  entries,
+  resets,
+  players = [],
+  seasonId,
+  seasonName,
+}: Props) {
+  const router = useRouter();
   const captureRef = useRef<HTMLDivElement>(null);
   const [downloading, setDownloading] = useState(false);
   const [pendingPlayerId, setPendingPlayerId] = useState<string | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [filter, setFilter] = useState<CardFilter>("suspended");
   const [pending, startTransition] = useTransition();
+  const [manualOpen, setManualOpen] = useState(false);
+  const [manualPlayerId, setManualPlayerId] = useState("");
+  const [manualReason, setManualReason] = useState("");
+  const [manualGames, setManualGames] = useState("1");
 
   const groups = useMemo(() => groupByTeam(entries), [entries]);
   const totalSuspended = useMemo(
@@ -232,8 +267,34 @@ export function CardsReport({ entries, resets, seasonId, seasonName }: Props) {
       if (result.success) {
         toast.success("Cartões zerados");
         setPendingPlayerId(null);
+        router.refresh();
       } else {
         toast.error(result.error ?? "Erro ao zerar cartões");
+      }
+    });
+  }
+
+  function handleCreateManual() {
+    const games = Number(manualGames);
+    if (!manualPlayerId || manualReason.trim().length < 3 || !Number.isFinite(games)) {
+      toast.error("Escolha o jogador, o motivo e a quantidade de jogos.");
+      return;
+    }
+    startTransition(async () => {
+      const result = await createManualSuspension({
+        seasonId,
+        playerId: manualPlayerId,
+        reason: manualReason.trim(),
+        games,
+      });
+      if (result.success) {
+        toast.success("Suspensão criada");
+        setManualOpen(false);
+        setManualReason("");
+        setManualGames("1");
+        router.refresh();
+      } else {
+        toast.error(result.error ?? "Erro ao criar suspensão");
       }
     });
   }
@@ -243,6 +304,7 @@ export function CardsReport({ entries, resets, seasonId, seasonName }: Props) {
       const result = await undoLastCardReset(resetId);
       if (result.success) {
         toast.success("Reset desfeito");
+        router.refresh();
       } else {
         toast.error(result.error ?? "Erro ao desfazer");
       }
@@ -298,6 +360,14 @@ export function CardsReport({ entries, resets, seasonId, seasonName }: Props) {
           </button>
         </div>
         <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setManualOpen(true)}
+            disabled={!seasonId || players.length === 0}
+          >
+            Nova suspensão
+          </Button>
           <Button
             variant="ghost"
             size="sm"
@@ -374,10 +444,33 @@ export function CardsReport({ entries, resets, seasonId, seasonName }: Props) {
                         </p>
                         {suspended ? (
                           <p className="text-xs text-orange-300/90">
-                            {row.redCards > 0
-                              ? "Suspenso por vermelho"
-                              : "Suspenso por acumulação de amarelos"}
+                            {suspensionText(row)}
                           </p>
+                        ) : null}
+                        {row.incidents && row.incidents.length > 0 ? (
+                          <ul className="mt-1 space-y-0.5">
+                            {row.incidents.map((card) => (
+                              <li
+                                key={card.id}
+                                className={`text-[11px] ${
+                                  card.cleared || card.cancelled
+                                    ? "text-muted-foreground/60"
+                                    : "text-muted-foreground"
+                                }`}
+                              >
+                                {card.type === "red_card" ? "Vermelho" : "Amarelo"}
+                                {" · "}rodada {card.round}
+                                {" · "}
+                                {formatMatchWhen(card.date, {
+                                  day: "2-digit",
+                                  month: "2-digit",
+                                })}
+                                {card.opponent ? ` · vs ${card.opponent}` : ""}
+                                {card.cancelled ? " · partida cancelada" : ""}
+                                {card.cleared ? " · já zerado" : ""}
+                              </li>
+                            ))}
+                          </ul>
                         ) : null}
                       </div>
                       <span className="inline-flex items-center gap-2 text-sm tabular-nums">
@@ -430,6 +523,62 @@ export function CardsReport({ entries, resets, seasonId, seasonName }: Props) {
           <ReportBody groups={groups} seasonName={seasonName} width={720} />
         </div>
       </div>
+
+      <Dialog open={manualOpen} onOpenChange={setManualOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Nova suspensão</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 text-sm">
+            <label className="block space-y-1">
+              <span className="text-xs text-muted-foreground">Jogador</span>
+              <select
+                className="h-9 w-full rounded-lg border border-input bg-transparent px-2 text-sm"
+                value={manualPlayerId}
+                onChange={(event) => setManualPlayerId(event.target.value)}
+              >
+                <option value="">Selecione</option>
+                {players.map((player) => (
+                  <option key={player.id} value={player.id}>
+                    {player.nickname} · {player.position}
+                    {player.teamName ? ` · ${player.teamName}` : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block space-y-1">
+              <span className="text-xs text-muted-foreground">Motivo</span>
+              <Input
+                value={manualReason}
+                onChange={(event) => setManualReason(event.target.value)}
+                placeholder="Conduta, atraso, combinado..."
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="text-xs text-muted-foreground">Jogos</span>
+              <Input
+                type="number"
+                min={1}
+                max={10}
+                value={manualGames}
+                onChange={(event) => setManualGames(event.target.value)}
+              />
+            </label>
+            <p className="text-xs text-muted-foreground">
+              Cada partida seguinte do time desconta um jogo. Adiada e
+              cancelada não contam. O botão Cumpriu encerra a pena.
+            </p>
+          </div>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setManualOpen(false)} disabled={pending}>
+              Cancelar
+            </Button>
+            <Button onClick={handleCreateManual} disabled={pending}>
+              {pending ? "Salvando..." : "Criar suspensão"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Confirm resolve dialog */}
       <Dialog

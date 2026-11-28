@@ -10,7 +10,7 @@ import {
   getTotalRounds,
 } from "@/lib/queries";
 import { buttonVariants } from "@/components/ui/button";
-import { formatDate } from "@/lib/format-date";
+import { formatMatchWhen } from "@/lib/format-date";
 import { cn } from "@/lib/utils";
 import { pageMetadata } from "@/lib/seo";
 
@@ -60,10 +60,16 @@ function statusBadge(status: string) {
           Adiado
         </Badge>
       );
+    case "cancelled":
+      return (
+        <Badge className="text-[10px] bg-zinc-500/20 text-zinc-300 border border-zinc-500/30">
+          Cancelada
+        </Badge>
+      );
     case "abandoned":
       return (
         <Badge className="text-[10px] bg-red-500/15 text-red-300 border border-red-500/30">
-          Cancelada
+          Abandonada
         </Badge>
       );
     default:
@@ -147,11 +153,11 @@ export default async function CompetitionCalendarioPage({
                       <span className="font-medium text-muted-foreground/80">
                         {" "}
                         ·{" "}
-                        {formatDate(match.date, {
-                          weekday: "short",
-                          day: "2-digit",
-                          month: "short",
-                        })}
+                        {formatMatchWhen(
+                          match.date,
+                          { weekday: "short", day: "2-digit", month: "short" },
+                          Boolean(match.hasKickoffTime),
+                        )}
                       </span>
                     </p>
                     <div className="flex shrink-0 items-center gap-1.5">
@@ -167,11 +173,11 @@ export default async function CompetitionCalendarioPage({
                         Rodada {match.round}
                       </p>
                       <p className="text-[11px] text-muted-foreground/60">
-                        {formatDate(match.date, {
-                          weekday: "short",
-                          day: "2-digit",
-                          month: "short",
-                        })}
+                        {formatMatchWhen(
+                          match.date,
+                          { weekday: "short", day: "2-digit", month: "short" },
+                          Boolean(match.hasKickoffTime),
+                        )}
                       </p>
                     </div>
 

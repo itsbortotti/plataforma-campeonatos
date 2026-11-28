@@ -47,6 +47,8 @@ export function mapMatch(row: MatchWithTeams) {
     seasonId: row.seasonId,
     round: row.round,
     date: row.date.toISOString(),
+    hasKickoffTime: row.hasKickoffTime,
+    cancelReason: row.cancelReason,
     homeTeamId: row.homeTeamId,
     awayTeamId: row.awayTeamId,
     homeScore: row.homeScore,

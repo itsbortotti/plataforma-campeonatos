@@ -15,6 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Award, ClipboardList, Users } from "lucide-react";
+import { formatMatchWhen } from "@/lib/format-date";
 import { CaptainTabs } from "./CaptainTabs";
 import {
   CaptainRoster,
@@ -141,7 +142,7 @@ export default async function CaptainPage() {
             </p>
             <p className="text-xs text-muted-foreground">
               Rodada {match.round} -{" "}
-              {new Date(match.date).toLocaleDateString("pt-BR")}
+              {formatMatchWhen(match.date, { day: "2-digit", month: "short" }, Boolean(match.hasKickoffTime))}
             </p>
           </div>
         </div>

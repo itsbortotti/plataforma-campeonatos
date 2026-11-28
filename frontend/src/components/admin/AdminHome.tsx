@@ -10,7 +10,7 @@ import {
 import { buttonVariants } from "@/components/ui/button";
 import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
 import { TeamBadge } from "@/components/TeamBadge";
-import { formatDate } from "@/lib/format-date";
+import { formatMatchWhen } from "@/lib/format-date";
 import type { Competition, MatchWithTeams, Season } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
@@ -45,7 +45,7 @@ function MatchRow({
       <div className="min-w-[4.5rem] text-xs text-muted-foreground tabular-nums">
         R{match.round}
         <span className="block sm:inline sm:before:content-['·'] sm:before:mx-1">
-          {formatDate(match.date)}
+          {formatMatchWhen(match.date, { day: "2-digit", month: "short" }, Boolean(match.hasKickoffTime))}
         </span>
       </div>
       <div className="flex flex-1 items-center justify-center gap-2 min-w-[160px]">

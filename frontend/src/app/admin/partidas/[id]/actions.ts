@@ -8,6 +8,7 @@ export async function updateMatchInfo(input: {
   matchId: string;
   round?: number;
   date?: string;
+  kickoffTime?: string | null;
   status?: string;
   venue?: string;
   youtubeUrl?: string | null;

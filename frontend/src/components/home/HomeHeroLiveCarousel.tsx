@@ -14,6 +14,7 @@ import { elapsedToDisplayMinute } from "@/lib/match-time";
 import { cn } from "@/lib/utils";
 import type { LiveMatchCard, TimerSnapshot } from "@/lib/queries";
 import { API_URL } from "@/lib/api";
+import { formatMatchWhen } from "@/lib/format-date";
 
 type Props = {
   initial: LiveMatchCard[];
@@ -138,10 +139,13 @@ function CompactCard({
   const { status, homeScore, awayScore, timer, elapsed } =
     useLiveMatchState(match);
   const live = isActiveStatus(status);
-  const kickoff = new Date(match.date).toLocaleTimeString("pt-BR", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  const kickoff = formatMatchWhen(
+    match.date,
+    match.hasKickoffTime
+      ? { hour: "2-digit", minute: "2-digit" }
+      : { day: "2-digit", month: "2-digit" },
+    Boolean(match.hasKickoffTime),
+  );
 
   return (
     <button
@@ -320,10 +324,13 @@ function FeaturedBody({ match }: { match: LiveMatchCard }) {
                   : timer
                     ? halfLabel[timer.currentHalf]
                     : "1º Tempo"
-                : new Date(match.date).toLocaleTimeString("pt-BR", {
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })}
+                : formatMatchWhen(
+                    match.date,
+                    match.hasKickoffTime
+                      ? { hour: "2-digit", minute: "2-digit" }
+                      : { day: "2-digit", month: "short" },
+                    Boolean(match.hasKickoffTime),
+                  )}
             </p>
           </div>
 

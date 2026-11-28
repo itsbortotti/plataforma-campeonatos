@@ -67,6 +67,7 @@ enum MatchStatus {
   postponed
   awarded
   abandoned
+  cancelled
 }
 
 enum CompetitionFormat {
@@ -111,6 +112,7 @@ model User {
   auditLogs        AdminAuditLog[]
   matchHighlights  MatchHighlight[] @relation("HighlightGiver")
   memberships      UserMembership[]
+  seasonVoters     SeasonVoter[]
 
   @@index([displayName])
   @@map("users")
@@ -209,6 +211,8 @@ model Team {
   givenHighlights MatchHighlight[]   @relation("HighlightGivenByTeam")
   penalties       PenaltyShootout[]
   memberships     UserMembership[]
+  manualSuspensions ManualSuspension[]
+  awards          MatchAward[]
 
   @@index([name])
   @@map("teams")
@@ -230,9 +234,11 @@ model Season {
 
   competition  Competition @relation(fields: [competitionId], references: [id], onDelete: Cascade)
   championTeam Team?       @relation("SeasonChampion", fields: [championTeamId], references: [id])
-  matches      Match[]
-  rosters      SeasonRoster[]
-  cardResets   CardReset[]
+  matches            Match[]
+  rosters            SeasonRoster[]
+  cardResets         CardReset[]
+  manualSuspensions  ManualSuspension[]
+  voters             SeasonVoter[]
 
   @@index([competitionId, isCurrent])
   @@map("seasons")
@@ -260,6 +266,9 @@ model Player {
   penalties         PenaltyShootout[]
   cardResets        CardReset[]
   billing           PlayerBilling?
+  manualSuspensions ManualSuspension[]
+  votes             MatchPlayerVote[]
+  awards            MatchAward[]
 
   @@index([userId])
   @@index([email])
@@ -323,6 +332,9 @@ model Match {
   isWalkover         Boolean     @default(false) @map("is_walkover")
   awardedToTeamId    String?     @map("awarded_to_team_id") @db.Uuid
   youtubeUrl         String?     @map("youtube_url")
+  /// false = só a data (meia-noite UTC). true = instante real em America/Sao_Paulo.
+  hasKickoffTime     Boolean     @default(false) @map("has_kickoff_time")
+  cancelReason       String?     @map("cancel_reason")
   venue              String      @default("")
   homeFormation      String?     @map("home_formation")
   awayFormation      String?     @map("away_formation")
@@ -342,6 +354,9 @@ model Match {
   ratings        MatchPlayerRating[]
   highlights     MatchHighlight[]
   penalties      PenaltyShootout[]
+  votingWindow   MatchVotingWindow?
+  votes          MatchPlayerVote[]
+  awards         MatchAward[]
 
   @@index([seasonId, round])
   @@index([seasonId, phase])
@@ -575,6 +590,11 @@ model BillingCharge {
   externalReference String?            @map("external_reference")
   seasonId          String?            @map("season_id") @db.Uuid
   cardResetId       String?            @unique @map("card_reset_id") @db.Uuid
+  /// asaas (webhook/cobrança) ou manual (dinheiro/Pix direto).
+  settlementSource  String             @default("asaas") @map("settlement_source")
+  /// cash ou pix, quando a baixa é manual.
+  manualMethod      String?            @map("manual_method")
+  manualNote        String?            @map("manual_note")
   createdAt         DateTime           @default(now()) @map("created_at")
   updatedAt         DateTime           @updatedAt @map("updated_at")
 
@@ -596,4 +616,121 @@ model AsaasWebhookEvent {
 
   @@index([paymentId])
   @@map("asaas_webhook_events")
+}
+
+/// Suspensão criada pelo admin (motivo livre e quantidade de jogos).
+/// O cumprimento é calculado: cada partida seguinte do time (finished/awarded) desconta um jogo.
+model ManualSuspension {
+  id          String    @id @default(uuid()) @db.Uuid
+  seasonId    String    @map("season_id") @db.Uuid
+  playerId    String    @map("player_id") @db.Uuid
+  teamId      String?   @map("team_id") @db.Uuid
+  reason      String
+  games       Int
+  createdAt   DateTime  @default(now()) @map("created_at")
+  fulfilledAt DateTime? @map("fulfilled_at")
+
+  season Season @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  player Player @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  team   Team?  @relation(fields: [teamId], references: [id], onDelete: SetNull)
+
+  @@index([seasonId, playerId])
+  @@map("manual_suspensions")
+}
+
+/// Janela e peso da nota final. Singleton (id = default).
+model RatingSettings {
+  id                     String   @id @default("default")
+  votingWindowHours      Int      @default(48) @map("voting_window_hours")
+  /// 50 = metade fórmula, metade média dos votos.
+  formulaWeightPercent   Int      @default(50) @map("formula_weight_percent")
+  bolaMurchaMinMinutes   Int      @default(15) @map("bola_murcha_min_minutes")
+  updatedAt              DateTime @updatedAt @map("updated_at")
+
+  @@map("rating_settings")
+}
+
+/// Quem pode dar notas na temporada (capitão ou pessoa com conta).
+model SeasonVoter {
+  id        String   @id @default(uuid()) @db.Uuid
+  seasonId  String   @map("season_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  label     String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  season Season            @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  user   User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  votes  MatchPlayerVote[]
+
+  @@unique([seasonId, userId])
+  @@index([userId])
+  @@map("season_voters")
+}
+
+enum VotingWindowStatus {
+  open
+  closed
+  published
+}
+
+model MatchVotingWindow {
+  id                   String             @id @default(uuid()) @db.Uuid
+  matchId              String             @unique @map("match_id") @db.Uuid
+  status               VotingWindowStatus @default(open)
+  opensAt              DateTime           @map("opens_at")
+  closesAt             DateTime           @map("closes_at")
+  windowHours          Int                @map("window_hours")
+  formulaWeightPercent Int                @default(50) @map("formula_weight_percent")
+  publishedAt          DateTime?          @map("published_at")
+  createdAt            DateTime           @default(now()) @map("created_at")
+  updatedAt            DateTime           @updatedAt @map("updated_at")
+
+  match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+
+  @@map("match_voting_windows")
+}
+
+model MatchPlayerVote {
+  id        String   @id @default(uuid()) @db.Uuid
+  matchId   String   @map("match_id") @db.Uuid
+  voterId   String   @map("voter_id") @db.Uuid
+  playerId  String   @map("player_id") @db.Uuid
+  score     Float
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  match  Match       @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  voter  SeasonVoter @relation(fields: [voterId], references: [id], onDelete: Cascade)
+  player Player      @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@unique([matchId, voterId, playerId])
+  @@index([matchId])
+  @@map("match_player_votes")
+}
+
+enum MatchAwardKind {
+  craque
+  top3
+  top5
+  bola_murcha
+}
+
+/// Premiação congelada na publicação. Não é recalculada depois.
+model MatchAward {
+  id        String         @id @default(uuid()) @db.Uuid
+  matchId   String         @map("match_id") @db.Uuid
+  kind      MatchAwardKind
+  rank      Int
+  playerId  String         @map("player_id") @db.Uuid
+  teamId    String         @map("team_id") @db.Uuid
+  rating    Float
+  createdAt DateTime       @default(now()) @map("created_at")
+
+  match  Match  @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  player Player @relation(fields: [playerId], references: [id], onDelete: Restrict)
+  team   Team   @relation(fields: [teamId], references: [id], onDelete: Restrict)
+
+  @@unique([matchId, kind, rank])
+  @@index([matchId])
+  @@map("match_awards")
 }

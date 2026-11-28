@@ -15,16 +15,13 @@ import {
 } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
 import { updateMatchInfo } from "@/app/admin/partidas/[id]/actions";
+import { kickoffTimeValue, matchCalendarDate } from "@/lib/format-date";
 import type { MatchWithTeams } from "@/lib/queries";
 
-function parseMatchDate(iso: string | null | undefined): Date | undefined {
-  if (!iso) return undefined;
-  const dateOnly = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (dateOnly) {
-    return new Date(+dateOnly[1], +dateOnly[2] - 1, +dateOnly[3]);
-  }
-  const d = new Date(iso);
-  return isNaN(d.getTime()) ? undefined : d;
+function calendarKey(date: Date | undefined): string {
+  if (!date) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
 interface Props {
@@ -34,15 +31,21 @@ interface Props {
 export function MatchInfoEditor({ match }: Props) {
   const [round, setRound] = useState(String(match.round));
   const [date, setDate] = useState<Date | undefined>(
-    parseMatchDate(match.date),
+    matchCalendarDate(match.date, match.hasKickoffTime),
+  );
+  const [kickoffTime, setKickoffTime] = useState(
+    kickoffTimeValue(match.date, match.hasKickoffTime),
   );
   const [venue, setVenue] = useState(match.venue);
   const [youtubeUrl, setYoutubeUrl] = useState(match.youtubeUrl ?? "");
   const [isPending, startTransition] = useTransition();
 
+  const savedTime = kickoffTimeValue(match.date, match.hasKickoffTime);
+  const savedDay = calendarKey(matchCalendarDate(match.date, match.hasKickoffTime));
   const hasChanges =
     round !== String(match.round) ||
-    date?.toISOString().slice(0, 10) !== match.date ||
+    calendarKey(date) !== savedDay ||
+    kickoffTime !== savedTime ||
     venue !== match.venue ||
     (youtubeUrl || null) !== (match.youtubeUrl || null);
 
@@ -60,6 +63,7 @@ export function MatchInfoEditor({ match }: Props) {
         matchId: match.id,
         round: parseInt(round, 10),
         date: dateStr,
+        kickoffTime: kickoffTime || null,
         venue: venue.trim(),
         youtubeUrl: youtubeUrl.trim() || null,
       });
@@ -73,7 +77,7 @@ export function MatchInfoEditor({ match }: Props) {
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
         <div className="space-y-2">
           <Label className="text-xs">Rodada</Label>
           <Input
@@ -81,6 +85,17 @@ export function MatchInfoEditor({ match }: Props) {
             min={1}
             value={round}
             onChange={(e) => setRound(e.target.value)}
+          />
+          <p className="text-[11px] text-muted-foreground">
+            Só esta partida. As seguintes não mudam de número.
+          </p>
+        </div>
+        <div className="space-y-2">
+          <Label className="text-xs">Horário (Brasília)</Label>
+          <Input
+            type="time"
+            value={kickoffTime}
+            onChange={(e) => setKickoffTime(e.target.value)}
           />
         </div>
         <div className="space-y-2">
