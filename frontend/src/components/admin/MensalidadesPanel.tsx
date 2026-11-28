@@ -26,7 +26,13 @@ import {
   TableRow,
 } from "@/components/ui/table";
 
-export type MonthStatus = "paid" | "pending" | "overdue" | "refunded" | "none";
+export type MonthStatus =
+  | "paid"
+  | "pending"
+  | "overdue"
+  | "refunded"
+  | "waived"
+  | "none";
 export type BillingMethod = "CREDIT_CARD" | "PIX" | "BOLETO";
 
 export type BillingOverview = {
@@ -51,6 +57,7 @@ export type BillingOverview = {
     overdue: number;
     none: number;
     refunded: number;
+    waived: number;
     expectedCents: number;
     receivedCents: number;
   };
@@ -67,6 +74,7 @@ export type BillingOverview = {
     cardBrand: string | null;
     monthStatus: MonthStatus;
     charge: null | {
+      id: string;
       valueCents: number;
       dueDate: string;
       invoiceUrl: string | null;
@@ -75,8 +83,10 @@ export type BillingOverview = {
       paidAt: string | null;
       settlementSource?: string;
       manualMethod?: string | null;
+      waived: boolean;
     };
     suspensionCharge: null | {
+      id: string;
       valueCents: number;
       dueDate: string;
       invoiceUrl: string | null;
@@ -84,6 +94,7 @@ export type BillingOverview = {
       buyoutApplied: boolean;
       settlementSource?: string;
       manualMethod?: string | null;
+      waived: boolean;
     };
   }>;
 };
@@ -93,6 +104,7 @@ const STATUS_LABEL: Record<MonthStatus, string> = {
   pending: "Pendente",
   overdue: "Atrasado",
   refunded: "Estornado",
+  waived: "Isenta",
   none: "Sem cobrança",
 };
 
@@ -241,6 +253,7 @@ export function MensalidadesPanel({
         <SummaryCard label="Em dia" value={String(overview.summary.paid)} />
         <SummaryCard label="Pendentes" value={String(overview.summary.pending)} />
         <SummaryCard label="Atrasados" value={String(overview.summary.overdue)} />
+        <SummaryCard label="Isentas" value={String(overview.summary.waived)} />
         <SummaryCard
           label="Recebido no mês"
           value={`${formatBRL(overview.summary.receivedCents)} / ${formatBRL(overview.summary.expectedCents)}`}
@@ -273,6 +286,7 @@ export function MensalidadesPanel({
               ["paid", "Em dia"],
               ["pending", "Pendentes"],
               ["overdue", "Atrasados"],
+              ["waived", "Isentas"],
               ["none", "Sem cobrança"],
             ] as const
           ).map(([value, label]) => (
@@ -712,9 +726,9 @@ function StatusBadge({ status }: { status: MonthStatus }) {
       ? "default"
       : status === "overdue"
         ? "destructive"
-        : status === "pending"
-          ? "secondary"
-          : "outline";
+      : status === "pending" || status === "waived"
+        ? "secondary"
+        : "outline";
   return <Badge variant={variant}>{STATUS_LABEL[status]}</Badge>;
 }
 

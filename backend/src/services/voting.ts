@@ -1,4 +1,5 @@
 import { prisma } from "../core/prisma.js";
+import { awardRatingVoteForUser } from "../community/service.js";
 import { writeAudit } from "./audit.js";
 import {
   awardsAreFrozen,
@@ -610,6 +611,7 @@ export async function saveBallot(
       }),
     ),
   );
+  await awardRatingVoteForUser(userId, matchId);
   return { ok: true };
 }
 

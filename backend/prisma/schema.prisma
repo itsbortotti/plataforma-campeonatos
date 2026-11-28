@@ -113,6 +113,11 @@ model User {
   matchHighlights  MatchHighlight[] @relation("HighlightGiver")
   memberships      UserMembership[]
   seasonVoters     SeasonVoter[]
+  communityScoresCreated   CommunityScoreEntry[] @relation("CommunityScoreAuthor")
+  communityScoresReversed  CommunityScoreEntry[] @relation("CommunityScoreReverser")
+  communityReferralsCreated CommunityReferral[]  @relation("CommunityReferralAuthor")
+  communityReferralsReviewed CommunityReferral[] @relation("CommunityReferralReviewer")
+  communityMonthsClosed    CommunityMonthClose[]
 
   @@index([displayName])
   @@map("users")
@@ -269,6 +274,10 @@ model Player {
   manualSuspensions ManualSuspension[]
   votes             MatchPlayerVote[]
   awards            MatchAward[]
+  communityScores   CommunityScoreEntry[]
+  referralsMade     CommunityReferral[] @relation("ReferralReferrer")
+  referralsReceived CommunityReferral[] @relation("ReferralReferred")
+  communityTitles   CommunityMonthClose[]
 
   @@index([userId])
   @@index([email])
@@ -357,6 +366,8 @@ model Match {
   votingWindow   MatchVotingWindow?
   votes          MatchPlayerVote[]
   awards         MatchAward[]
+  communityScores CommunityScoreEntry[]
+  communityReferrals CommunityReferral[]
 
   @@index([seasonId, round])
   @@index([seasonId, phase])
@@ -598,8 +609,12 @@ model BillingCharge {
   createdAt         DateTime           @default(now()) @map("created_at")
   updatedAt         DateTime           @updatedAt @map("updated_at")
 
-  playerBilling PlayerBilling @relation(fields: [playerBillingId], references: [id], onDelete: Cascade)
-  cardReset     CardReset?    @relation(fields: [cardResetId], references: [id], onDelete: SetNull)
+  playerBilling  PlayerBilling @relation(fields: [playerBillingId], references: [id], onDelete: Cascade)
+  cardReset      CardReset?    @relation(fields: [cardResetId], references: [id], onDelete: SetNull)
+  /// Isenção da mensalidade (campeão da Comunidade SFL). Não cria nem apaga cobrança.
+  waivedAt       DateTime?     @map("waived_at")
+  waiverReason   String?       @map("waiver_reason")
+  communityPrize CommunityMonthClose?
 
   @@index([referenceMonth, status])
   @@index([playerBillingId, referenceMonth])
@@ -733,4 +748,119 @@ model MatchAward {
   @@unique([matchId, kind, rank])
   @@index([matchId])
   @@map("match_awards")
+
+enum CommunityScoreKind {
+  on_time
+  late
+  paid_on_time
+  rating_vote
+  referral
+  help
+  presence
+  no_show
+  council_bonus
+}
+
+enum CommunityReferralStatus {
+  pending
+  approved
+  rejected
+}
+
+/// Tabela de valores da Comunidade SFL. Singleton (id = default).
+model CommunityScoreSettings {
+  id                      String   @id @default("default")
+  onTimePoints            Int      @default(1) @map("on_time_points")
+  latePoints              Int      @default(-1) @map("late_points")
+  paidOnTimePoints        Int      @default(2) @map("paid_on_time_points")
+  ratingVotePoints        Int      @default(1) @map("rating_vote_points")
+  /// Horas depois do apito para o voto nas notas ainda valer.
+  ratingVoteDeadlineHours Int      @default(48) @map("rating_vote_deadline_hours")
+  referralPoints          Int      @default(3) @map("referral_points")
+  helpLowPoints           Int      @default(1) @map("help_low_points")
+  helpHighPoints          Int      @default(2) @map("help_high_points")
+  /// Teto de pontos de ajuda por jogo e por pessoa.
+  helpCapPerMatch         Int      @default(2) @map("help_cap_per_match")
+  presencePoints          Int      @default(1) @map("presence_points")
+  noShowPoints            Int      @default(-3) @map("no_show_points")
+  councilBonusPoints      Int      @default(2) @map("council_bonus_points")
+  updatedAt               DateTime @updatedAt @map("updated_at")
+
+  @@map("community_score_settings")
+}
+
+/// Cada lançamento de ponto. Automáticos usam referenceKey única por tipo.
+model CommunityScoreEntry {
+  id           String             @id @default(uuid()) @db.Uuid
+  playerId     String             @map("player_id") @db.Uuid
+  kind         CommunityScoreKind
+  points       Int
+  matchId      String?            @map("match_id") @db.Uuid
+  referenceKey String?            @map("reference_key")
+  automatic    Boolean            @default(false)
+  note         String?
+  createdById  String?            @map("created_by_id") @db.Uuid
+  occurredAt   DateTime           @map("occurred_at")
+  reversedAt   DateTime?          @map("reversed_at")
+  reversedById String?            @map("reversed_by_id") @db.Uuid
+  createdAt    DateTime           @default(now()) @map("created_at")
+
+  player     Player @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  match      Match? @relation(fields: [matchId], references: [id], onDelete: SetNull)
+  createdBy  User?  @relation("CommunityScoreAuthor", fields: [createdById], references: [id], onDelete: SetNull)
+  reversedBy User?  @relation("CommunityScoreReverser", fields: [reversedById], references: [id], onDelete: SetNull)
+
+  @@unique([kind, referenceKey])
+  @@index([playerId, occurredAt])
+  @@index([matchId])
+  @@index([occurredAt])
+  @@map("community_score_entries")
+}
+
+model CommunityReferral {
+  id               String                  @id @default(uuid()) @db.Uuid
+  referrerPlayerId String                  @map("referrer_player_id") @db.Uuid
+  referredPlayerId String?                 @map("referred_player_id") @db.Uuid
+  referredName     String                  @map("referred_name")
+  status           CommunityReferralStatus @default(pending)
+  note             String?
+  createdById      String?                 @map("created_by_id") @db.Uuid
+  reviewedById     String?                 @map("reviewed_by_id") @db.Uuid
+  reviewedAt       DateTime?               @map("reviewed_at")
+  playedMatchId    String?                 @map("played_match_id") @db.Uuid
+  createdAt        DateTime                @default(now()) @map("created_at")
+
+  referrer   Player @relation("ReferralReferrer", fields: [referrerPlayerId], references: [id], onDelete: Cascade)
+  referred   Player? @relation("ReferralReferred", fields: [referredPlayerId], references: [id], onDelete: SetNull)
+  createdBy  User?  @relation("CommunityReferralAuthor", fields: [createdById], references: [id], onDelete: SetNull)
+  reviewedBy User?  @relation("CommunityReferralReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  playedMatch Match? @relation(fields: [playedMatchId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([referrerPlayerId])
+  @@map("community_referrals")
+}
+
+/// Fechamento do mês: campeão e o prêmio da mensalidade seguinte.
+model CommunityMonthClose {
+  id                String   @id @default(uuid()) @db.Uuid
+  monthKey          String   @unique @map("month_key")
+  championPlayerId  String   @map("champion_player_id") @db.Uuid
+  championName      String   @map("champion_name")
+  championNickname  String   @map("champion_nickname")
+  championPoints    Int      @map("champion_points")
+  tieBreakPoints    Int      @map("tie_break_points")
+  prizeMonth        String   @map("prize_month")
+  billingChargeId   String?  @unique @map("billing_charge_id") @db.Uuid
+  waived            Boolean  @default(false)
+  prizeNote         String   @map("prize_note")
+  closedById        String?  @map("closed_by_id") @db.Uuid
+  closedAt          DateTime @default(now()) @map("closed_at")
+
+  champion      Player         @relation(fields: [championPlayerId], references: [id], onDelete: Restrict)
+  billingCharge BillingCharge? @relation(fields: [billingChargeId], references: [id], onDelete: SetNull)
+  closedBy      User?          @relation(fields: [closedById], references: [id], onDelete: SetNull)
+
+  @@index([prizeMonth])
+  @@map("community_month_closes")
 }

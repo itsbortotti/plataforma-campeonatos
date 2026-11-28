@@ -21,6 +21,7 @@ export type MonthStatus =
   | "pending"
   | "overdue"
   | "refunded"
+  | "waived"
   | "none";
 
 export type FineSettings = {
@@ -299,10 +300,11 @@ export function cardHintFromPayment(payment: AsaasPaymentLike): {
 }
 
 export function monthStatusOf(
-  charge: { status: ChargeStatus; dueDate: string } | null,
+  charge: { status: ChargeStatus; dueDate: string; waived?: boolean } | null,
   today: string,
 ): MonthStatus {
   if (!charge || charge.status === "canceled") return "none";
+  if (charge.waived) return "waived";
   if (charge.status === "received" || charge.status === "confirmed") return "paid";
   if (charge.status === "refunded") return "refunded";
   if (charge.status === "overdue" || charge.dueDate < today) return "overdue";

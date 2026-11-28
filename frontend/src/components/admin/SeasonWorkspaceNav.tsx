@@ -10,6 +10,7 @@ const TABS: { href: string; label: string; exact?: boolean }[] = [
   { href: "/admin/jogadores", label: "Elenco" },
   { href: "/admin/cartoes", label: "Cartões" },
   { href: "/admin/mensalidades", label: "Mensalidades" },
+  { href: "/admin/comunidade", label: "Comunidade" },
 ];
 
 /** Abas do workspace da temporada em foco (padrão PlayHQ / MyCup). */
@@ -25,7 +26,8 @@ export function SeasonWorkspaceNav() {
     pathname === "/admin/partidas" ||
     pathname === "/admin/jogadores" ||
     pathname === "/admin/cartoes" ||
-    pathname === "/admin/mensalidades";
+    pathname === "/admin/mensalidades" ||
+    pathname === "/admin/comunidade";
 
   if (!show) return null;
 

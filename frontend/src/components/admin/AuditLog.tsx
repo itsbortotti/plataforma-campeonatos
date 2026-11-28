@@ -46,6 +46,11 @@ const entityLabel: Record<string, string> = {
   system_settings: "Configurações",
   user: "Usuário",
   membership: "Acesso",
+  community_score: "Comunidade SFL",
+  community_settings: "Pontos da comunidade",
+  community_referral: "Indicação",
+  community_month: "Fechamento do mês",
+  billing_charge: "Cobrança",
 };
 
 function formatDate(iso: string) {

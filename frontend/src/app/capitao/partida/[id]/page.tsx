@@ -16,6 +16,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { ArrowLeft, Radio } from "lucide-react";
 import { formatMatchWhen } from "@/lib/format-date";
+import { MarksEditor } from "@/components/community/MarksEditor";
 
 export default async function CaptainMatchPage({
   params,
@@ -192,6 +193,15 @@ export default async function CaptainMatchPage({
           </div>
         )}
       </div>
+
+      <section className="rounded-lg border border-border/40 p-4 space-y-2">
+        <h2 className="font-semibold">Comunidade SFL</h2>
+        <p className="text-sm text-muted-foreground">
+          Marque quem chegou na hora, atrasou, ajudou na organização ou faltou.
+          A presença também é manual: o sistema não confirma presença sozinho.
+        </p>
+        <MarksEditor matchId={match.id} mode="captain" />
+      </section>
     </div>
   );
 }

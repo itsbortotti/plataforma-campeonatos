@@ -33,6 +33,11 @@ const RULES: Array<{ test: RegExp; revalidate: number; tags: string[] }> = [
   { test: /^\/api\/matches\/recent$/, revalidate: 60, tags: ["sfl-matches"] },
   { test: /^\/api\/players$/, revalidate: 120, tags: ["sfl-players"] },
   { test: /^\/api\/players\/[^/]+$/, revalidate: 120, tags: ["sfl-players"] },
+  {
+    test: /^\/api\/community\/ranking$/,
+    revalidate: 30,
+    tags: ["sfl-community"],
+  },
 ];
 
 /**

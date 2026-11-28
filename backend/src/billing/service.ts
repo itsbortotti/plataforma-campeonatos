@@ -24,6 +24,7 @@ import {
   type MonthStatus,
 } from "./domain.js";
 import { createPrismaBillingRepository } from "./prisma-repo.js";
+import { awardPaidOnTimeForChargeId } from "../community/paid-on-time.js";
 
 export class BillingError extends Error {
   readonly statusCode: number;
@@ -546,6 +547,7 @@ export async function settleManually(
       orderBy: { dueDate: "desc" },
     });
     if (existing && (existing.status === "received" || existing.status === "confirmed")) {
+      await awardPaidOnTimeForChargeId(existing.id);
       throw new BillingError(409, "Esta mensalidade já está paga.");
     }
     const dueDay = String(settings.dueDay).padStart(2, "0");
@@ -584,6 +586,7 @@ export async function settleManually(
         note,
       },
     });
+    await awardPaidOnTimeForChargeId(charge.id);
     return { ok: true, chargeId: charge.id, buyout: null as string | null };
   }
 
@@ -608,6 +611,7 @@ export async function settleManually(
     (existing.status === "received" || existing.status === "confirmed") &&
     existing.cardResetId
   ) {
+    await awardPaidOnTimeForChargeId(existing.id);
     throw new BillingError(409, "Esta multa já foi baixada e a suspensão já foi tratada.");
   }
 
@@ -659,6 +663,7 @@ export async function settleManually(
       buyout,
     },
   });
+  await awardPaidOnTimeForChargeId(charge.id);
   return { ok: true, chargeId: charge.id, buyout };
 }
 
@@ -731,6 +736,7 @@ export async function getBillingOverview(input: {
     overdue: 0,
     none: 0,
     refunded: 0,
+    waived: 0,
     expectedCents: 0,
     receivedCents: 0,
   };
@@ -743,7 +749,11 @@ export async function getBillingOverview(input: {
       charges.find((charge) => charge.kind === "suspension_fine") ?? null;
     const monthStatus: MonthStatus = monthStatusOf(
       subscription
-        ? { status: subscription.status, dueDate: dateKey(subscription.dueDate) }
+        ? {
+            status: subscription.status,
+            dueDate: dateKey(subscription.dueDate),
+            waived: Boolean(subscription.waivedAt),
+          }
         : null,
       today,
     );
@@ -751,6 +761,7 @@ export async function getBillingOverview(input: {
     else if (monthStatus === "pending") summary.pending += 1;
     else if (monthStatus === "overdue") summary.overdue += 1;
     else if (monthStatus === "refunded") summary.refunded += 1;
+    else if (monthStatus === "waived") summary.waived += 1;
     else summary.none += 1;
 
     if (subscription) {
@@ -772,6 +783,7 @@ export async function getBillingOverview(input: {
       monthStatus,
       charge: subscription
         ? {
+            id: subscription.id,
             valueCents: subscription.valueCents,
             dueDate: dateKey(subscription.dueDate),
             invoiceUrl: subscription.invoiceUrl,
@@ -781,10 +793,12 @@ export async function getBillingOverview(input: {
             settlementSource: subscription.settlementSource,
             manualMethod: subscription.manualMethod,
             manualNote: subscription.manualNote,
+            waived: Boolean(subscription.waivedAt),
           }
         : null,
       suspensionCharge: suspension
         ? {
+            id: suspension.id,
             valueCents: suspension.valueCents,
             dueDate: dateKey(suspension.dueDate),
             invoiceUrl: suspension.invoiceUrl,
@@ -793,6 +807,7 @@ export async function getBillingOverview(input: {
             settlementSource: suspension.settlementSource,
             manualMethod: suspension.manualMethod,
             manualNote: suspension.manualNote,
+            waived: Boolean(suspension.waivedAt),
           }
         : null,
     };
