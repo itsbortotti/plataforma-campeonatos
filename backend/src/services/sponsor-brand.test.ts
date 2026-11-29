@@ -33,8 +33,9 @@ describe("logos de patrocinadores", () => {
     expect(sanitizeSponsorImage("data:image/svg+xml,xxx")).toBeNull();
   });
 
-  it("usa fundo claro por padrão e escuro no WSBC quando o campo falta", () => {
-    expect(sponsorCardBackground("altivon", undefined)).toBe("light");
+  it("usa fundo claro por padrão e escuro na Altivon e no WSBC quando o campo falta", () => {
+    expect(sponsorCardBackground("altivon", undefined)).toBe("dark");
+    expect(sponsorCardBackground("altivon", "light")).toBe("light");
     expect(sponsorCardBackground("wsbc", undefined)).toBe("dark");
     expect(sponsorCardBackground("wsbc", "light")).toBe("light");
     expect(sponsorCardBackground("novo", "dark")).toBe("dark");
@@ -74,6 +75,25 @@ describe("logos de patrocinadores", () => {
       cardBackground: "light",
       linkUrl: null,
     });
+    const altivon = parseSponsors([
+      {
+        id: "altivon",
+        name: "Altivon",
+        imageUrl: "/patrocinadores/altivon.png",
+        linkUrl: "https://www.altivon.com.br",
+        cardBackground: "light",
+      },
+    ]);
+    expect(altivon[0]?.cardBackground).toBe("light");
+    const altivonUnset = parseSponsors([
+      {
+        id: "altivon",
+        name: "Altivon",
+        imageUrl: "/patrocinadores/altivon.png",
+        linkUrl: null,
+      },
+    ]);
+    expect(altivonUnset[0]?.cardBackground).toBe("dark");
     expect(parsed[2]?.id).toEqual(expect.any(String));
     expect(parsed[2]).toMatchObject({
       name: "Sem id",
