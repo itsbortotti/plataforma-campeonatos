@@ -23,7 +23,7 @@ import {
   YoutubeIcon,
 } from "@/components/icons/SocialIcons";
 import { HomeHeroLiveCarousel } from "@/components/home/HomeHeroLiveCarousel";
-import { SponsorsStrip } from "@/components/home/SponsorsStrip";
+import { SponsorsStrip } from "@/components/sponsors/SponsorsStrip";
 import { cn } from "@/lib/utils";
 import { pageMetadata } from "@/lib/seo";
 

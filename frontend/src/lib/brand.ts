@@ -31,11 +31,15 @@ const RETIRED_BUILTIN_LOGOS = new Set([
   "/images/logo.png",
 ]);
 
+export type SponsorCardBackground = "light" | "dark";
+
 export type SponsorBrand = {
   id: string;
   name: string;
   imageUrl: string;
   linkUrl: string | null;
+  /** Claro é o padrão. Escuro para logos claros (texto branco). */
+  cardBackground: SponsorCardBackground;
 };
 
 export type SystemBrand = {
@@ -56,36 +60,42 @@ export const DEFAULT_SPONSORS: SponsorBrand[] = [
     name: "Sr. e Sra. Docinho",
     imageUrl: "/patrocinadores/docinho.png",
     linkUrl: null,
+    cardBackground: "light",
   },
   {
     id: "l3ms",
     name: "L3M'S",
     imageUrl: "/patrocinadores/l3ms.jpeg",
     linkUrl: null,
+    cardBackground: "light",
   },
   {
     id: "wsbc",
     name: "WSBC",
     imageUrl: "/patrocinadores/wsbc.png",
     linkUrl: null,
+    cardBackground: "dark",
   },
   {
     id: "altivon",
     name: "Altivon",
     imageUrl: "/patrocinadores/altivon.png",
     linkUrl: "https://www.altivon.com.br",
+    cardBackground: "light",
   },
   {
     id: "garageflow",
     name: "GarageFlow",
     imageUrl: "/patrocinadores/garageflow.png",
     linkUrl: "https://garageflow.altivon.com.br",
+    cardBackground: "light",
   },
   {
     id: "operatta",
     name: "Operatta",
     imageUrl: "/patrocinadores/operatta.png",
     linkUrl: "https://chatflow-web.onrender.com",
+    cardBackground: "light",
   },
 ];
 
@@ -106,6 +116,59 @@ export function resolveLogoSrc(brand: Pick<SystemBrand, "logoUrl">) {
   return custom;
 }
 
-export function resolveSponsors(brand: Pick<SystemBrand, "sponsors">) {
-  return brand.sponsors?.length ? brand.sponsors : DEFAULT_SPONSORS;
+const DEFAULT_CARD_BY_ID = new Map(
+  DEFAULT_SPONSORS.map((sponsor) => [sponsor.id, sponsor.cardBackground]),
+);
+
+export function sponsorCardBackground(
+  sponsor: Pick<SponsorBrand, "id" | "cardBackground">,
+): SponsorCardBackground {
+  if (sponsor.cardBackground === "light" || sponsor.cardBackground === "dark") {
+    return sponsor.cardBackground;
+  }
+  return DEFAULT_CARD_BY_ID.get(sponsor.id) ?? "light";
+}
+
+/** Caminho do site ou http(s). O resto não entra no cartão. */
+export function sponsorImageSrc(imageUrl: string | null | undefined): string {
+  if (!imageUrl) return "";
+  const trimmed = imageUrl.trim();
+  if (!trimmed || trimmed.length > 500) return "";
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) return trimmed;
+  if (!/^https?:\/\//i.test(trimmed)) return "";
+  try {
+    const url = new URL(trimmed);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return "";
+    if (url.username || url.password) return "";
+    return trimmed;
+  } catch {
+    return "";
+  }
+}
+
+/** Só http(s), sem usuário ou senha na URL. */
+export function sponsorLinkHref(linkUrl: string | null | undefined): string | null {
+  if (!linkUrl) return null;
+  const trimmed = linkUrl.trim();
+  if (!trimmed || trimmed.length > 500) return null;
+  if (!/^https?:\/\//i.test(trimmed)) return null;
+  try {
+    const url = new URL(trimmed);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+    if (url.username || url.password) return null;
+    return trimmed;
+  } catch {
+    return null;
+  }
+}
+
+export function resolveSponsors(
+  brand: Pick<SystemBrand, "sponsors">,
+): SponsorBrand[] {
+  const list = brand.sponsors?.length ? brand.sponsors : DEFAULT_SPONSORS;
+  return list.map((sponsor) => ({
+    ...sponsor,
+    linkUrl: sponsor.linkUrl ?? null,
+    cardBackground: sponsorCardBackground(sponsor),
+  }));
 }

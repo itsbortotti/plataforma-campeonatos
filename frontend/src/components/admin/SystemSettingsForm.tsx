@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { saveSystemSettings } from "@/app/admin/configuracoes/actions";
+import { SponsorLogo } from "@/components/sponsors/SponsorLogo";
 import {
   SYSTEM_LOGO_SRC,
   type SponsorBrand,
@@ -158,6 +159,7 @@ export function SystemSettingsForm({ initial }: Props) {
           name: s.name.trim(),
           imageUrl: s.imageUrl.trim(),
           linkUrl: s.linkUrl?.trim() || null,
+          cardBackground: s.cardBackground === "dark" ? "dark" : "light",
         })),
       });
       if (result.success && result.data) {
@@ -283,7 +285,7 @@ export function SystemSettingsForm({ initial }: Props) {
 
       <Section
         title="Patrocinadores"
-        description="Aparecem na home. Imagem + link opcional ao clicar."
+        description="Home, rodapé, campeonato, jogo, loja e portal. O cartão tem sempre o mesmo tamanho. Fundo claro é o padrão; use escuro se o logo for branco ou claro."
         action={
           <Button
             type="button"
@@ -298,6 +300,7 @@ export function SystemSettingsForm({ initial }: Props) {
                   name: "",
                   imageUrl: "",
                   linkUrl: null,
+                  cardBackground: "light",
                 },
               ])
             }
@@ -328,20 +331,7 @@ export function SystemSettingsForm({ initial }: Props) {
             {sponsors.map((s) => (
               <li key={s.id} className="p-4 space-y-3">
                 <div className="flex flex-wrap items-center gap-3">
-                  <div className="flex h-14 w-24 items-center justify-center rounded-lg bg-muted/40 ring-1 ring-border/50 overflow-hidden shrink-0">
-                    {s.imageUrl ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={s.imageUrl}
-                        alt=""
-                        className="max-h-12 max-w-[5.5rem] object-contain"
-                      />
-                    ) : (
-                      <span className="text-[10px] text-muted-foreground">
-                        Sem imagem
-                      </span>
-                    )}
-                  </div>
+                  <SponsorLogo sponsor={s} linked={false} />
                   <div className="flex flex-wrap gap-2 ml-auto">
                     <Button
                       type="button"
@@ -408,6 +398,41 @@ export function SystemSettingsForm({ initial }: Props) {
                       }
                       placeholder="https://…"
                     />
+                  </div>
+                  <div className="space-y-1.5 sm:col-span-2">
+                    <Label>Fundo do cartão</Label>
+                    <div className="flex flex-wrap gap-2">
+                      {(
+                        [
+                          ["light", "Claro"],
+                          ["dark", "Escuro"],
+                        ] as const
+                      ).map(([value, label]) => (
+                        <Button
+                          key={value}
+                          type="button"
+                          size="sm"
+                          variant={
+                            (s.cardBackground === "dark" ? "dark" : "light") ===
+                            value
+                              ? "default"
+                              : "outline"
+                          }
+                          disabled={pending}
+                          onClick={() =>
+                            setSponsors((list) =>
+                              list.map((x) =>
+                                x.id === s.id
+                                  ? { ...x, cardBackground: value }
+                                  : x,
+                              ),
+                            )
+                          }
+                        >
+                          {label}
+                        </Button>
+                      ))}
+                    </div>
                   </div>
                 </div>
               </li>
