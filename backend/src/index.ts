@@ -24,12 +24,13 @@ import { communityRoutes } from "./routes/community.js";
 import { storeRoutes } from "./routes/store.js";
 import { playerRoutes } from "./routes/player.js";
 import { PlayerContactError } from "./services/player-contact.js";
+import { trustedProxySetting } from "./core/trust-proxy.js";
 import { formatZodError, isZodError } from "./core/zod-errors.js";
 
 const app = Fastify({
   logger: true,
-  // Render fica na frente. O IP do jogador entra no limite de login.
-  trustProxy: true,
+  // Só o proxy privado (Render ou localhost). O cliente não forja o IP do limite.
+  trustProxy: trustedProxySetting(),
 });
 
 await app.register(cors, {
