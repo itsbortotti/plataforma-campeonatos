@@ -102,6 +102,7 @@ async function claimMonthSlot(input: {
     where: {
       id: live.id,
       asaasPaymentId: live.asaasPaymentId,
+      waivedAt: null,
     },
     data: { asaasPaymentId: claimId },
   });
@@ -111,7 +112,7 @@ async function claimMonthSlot(input: {
 
 async function releaseReservation(chargeId: string, reserveId: string) {
   await prisma.billingCharge.deleteMany({
-    where: { id: chargeId, asaasPaymentId: reserveId },
+    where: { id: chargeId, asaasPaymentId: reserveId, waivedAt: null },
   });
 }
 
