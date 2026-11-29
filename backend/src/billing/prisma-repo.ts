@@ -107,11 +107,12 @@ export function createPrismaBillingRepository(): BillingRepository {
       });
       if (!billing) throw new Error("BILLING_NOT_FOUND");
 
-      const existing = await prisma.billingCharge.findUnique({
+      let existing = await prisma.billingCharge.findUnique({
         where: { asaasPaymentId: input.asaasPaymentId },
         include: { playerBilling: { select: { playerId: true } } },
       });
       const paidIncoming = input.status === "received" || input.status === "confirmed";
+      let adoptingPaidWaiver = false;
       if (!existing && input.referenceMonth) {
         const waivedSibling = await prisma.billingCharge.findFirst({
           where: {
@@ -122,7 +123,11 @@ export function createPrismaBillingRepository(): BillingRepository {
           },
           include: { playerBilling: { select: { playerId: true } } },
         });
-        if (waivedSibling) return snapshotFrom(waivedSibling);
+        if (waivedSibling && !paidIncoming) return snapshotFrom(waivedSibling);
+        if (waivedSibling && paidIncoming) {
+          existing = waivedSibling;
+          adoptingPaidWaiver = true;
+        }
       }
       if (existing?.waivedAt && !paidIncoming) {
         return snapshotFrom(existing);
@@ -150,7 +155,9 @@ export function createPrismaBillingRepository(): BillingRepository {
       const row = existing
         ? await prisma.billingCharge.update({
             where: { id: existing.id },
-            data,
+            data: adoptingPaidWaiver
+              ? { ...data, asaasPaymentId: input.asaasPaymentId }
+              : data,
             include: { playerBilling: { select: { playerId: true } } },
           })
         : await prisma.billingCharge.create({
