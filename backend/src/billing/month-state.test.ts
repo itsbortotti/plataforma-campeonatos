@@ -8,8 +8,10 @@ import {
   optimisticWriteMatched,
   orphanDisposition,
   paidRefusalMessage,
+  paidWaiverReply,
   parseMonthPaymentReference,
   reconcileIncomingPayment,
+  waiverChangesMonth,
 } from "./month-state.js";
 
 const playerId = "11111111-1111-4111-8111-111111111111";
@@ -144,6 +146,16 @@ describe("races que o Bugbot apontou", () => {
         incomingStatus: "open",
       }),
     ).toEqual({ action: "keep", state: "pending", orphanPaymentId: "pay_extra" });
+  });
+
+  it("mês já pago não impede o fechamento da Comunidade", () => {
+    expect(decideWaiver({ local: "paid", remote: "none" })).toEqual({ action: "refuse_paid" });
+    expect(decideWaiver({ local: "paid", remote: "missing" })).toEqual({ action: "refuse_paid" });
+    const reply = paidWaiverReply("charge-1");
+    expect(reply.state).toBe("paid");
+    expect(reply.warning).toMatch(/estorno manual/i);
+    expect(waiverChangesMonth(reply.state)).toBe(false);
+    expect(waiverChangesMonth("waived")).toBe(true);
   });
 
   it("Asaas diz pago no meio da isenção e o mês vira pago", () => {

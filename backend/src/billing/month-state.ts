@@ -38,6 +38,28 @@ export function paidRefusalMessage(): string {
   return PAID_REFUSAL;
 }
 
+/** Mês já pago: a isenção não muda a linha. Quem chamou segue e mostra o estorno. */
+export function paidWaiverReply(chargeId: string | null): {
+  ok: true;
+  already: true;
+  state: "paid";
+  chargeId: string | null;
+  warning: string;
+} {
+  return {
+    ok: true,
+    already: true,
+    state: "paid",
+    chargeId,
+    warning: PAID_REFUSAL,
+  };
+}
+
+/** Só a isenção de fato altera o mês. Pago registra o prêmio e não isenta. */
+export function waiverChangesMonth(state: "paid" | "waived"): boolean {
+  return state === "waived";
+}
+
 export function applyMonthEvent(state: MonthState, event: MonthEvent): MonthTransition {
   if (event === "payment_paid" || event === "waive_seen_paid") {
     return { ok: true, state: "paid", changed: state !== "paid" };

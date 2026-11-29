@@ -3,6 +3,7 @@ import { prisma } from "../core/prisma.js";
 import { currentMonthKey, isMonthKey } from "../billing/domain.js";
 import { BillingError } from "../billing/service.js";
 import { waivePlayerMonth } from "../billing/month-batch.js";
+import { waiverChangesMonth } from "../billing/month-state.js";
 import {
   KIND_LABEL,
   TIE_BREAK_RULE,
@@ -810,11 +811,9 @@ export async function closeCommunityMonth(actor: Actor, monthKey: string) {
       reason,
     });
     chargeId = result.chargeId;
-    if (result.state === "paid") {
-      waived = false;
+    waived = waiverChangesMonth(result.state);
+    if (!waived) {
       prizeNote = `Prêmio registrado. A mensalidade de ${monthLabel(prizeMonth)} já estava paga, então a isenção não foi aplicada. Se o valor não for devido, faça o estorno manual no Asaas.`;
-    } else {
-      waived = true;
     }
   } catch (error) {
     if (error instanceof BillingError) throw new CommunityError(error.statusCode, error.message);

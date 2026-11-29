@@ -29,7 +29,7 @@ import {
   isAsaasPaymentId,
   monthPaymentReference,
   monthStateFromRow,
-  paidRefusalMessage,
+  paidWaiverReply,
   type MonthEvent,
   type MonthState,
 } from "./month-state.js";
@@ -665,7 +665,7 @@ export async function waivePlayerMonth(
         status: payment.status ?? null,
       });
     }
-    throw new BillingError(409, paidRefusalMessage());
+    return paidWaiverReply(row?.id ?? null);
   }
 
   const extras = listed
