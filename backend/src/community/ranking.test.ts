@@ -91,7 +91,8 @@ describe("desempate", () => {
     expect(TIE_BREAK_RULE).toMatch(/ordem alfabética/);
     expect(rules.find((rule) => rule.id === "paid_on_time")?.pointsLabel).toBe("+2");
     expect(rules.find((rule) => rule.id === "no_show")?.pointsLabel).toBe("-3");
-    expect(rules.find((rule) => rule.id === "help")?.detail).toMatch(/Teto de 2/);
+    expect(rules.find((rule) => rule.id === "help")).toBeUndefined();
+    expect(rules.find((rule) => rule.id === "referral")).toBeUndefined();
   });
 });
 

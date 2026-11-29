@@ -261,7 +261,7 @@ export default async function CaptainMatchPage({
       <section className="rounded-lg border border-border/40 p-4 space-y-2">
         <h2 className="font-semibold">Pontualidade e presença</h2>
         <p className="text-sm text-muted-foreground">
-          Marque quem chegou na hora, atrasou, ajudou na organização ou faltou.
+          Marque quem chegou na hora, atrasou ou faltou.
           A presença também é manual: o sistema não confirma presença sozinho.
         </p>
         <MarksEditor matchId={match.id} mode="captain" />

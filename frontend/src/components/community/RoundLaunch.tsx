@@ -155,13 +155,11 @@ export function RoundLaunch({ matchId }: { matchId: string }) {
   if (error) return <p className="text-sm text-destructive">{error}</p>;
   if (!context) return <p className="text-sm text-muted-foreground">Carregando jogadores…</p>;
 
-  const orgPoints = context.settings.helpChoices[0] ?? 0;
-
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground">
-        Marque cada critério e salve o jogo de uma vez. Pagar em dia e votar nas notas
-        continuam automáticos e não aparecem aqui.
+        Marque pontualidade, presença e o bônus. Ajuda e avulso ficam nas tarefas,
+        para não pontuar duas vezes. Pagar em dia e votar nas notas continuam automáticos.
       </p>
       {context.match.monthClosed ? (
         <p className="text-sm text-destructive">Este mês da Comunidade já foi fechado.</p>
@@ -189,19 +187,6 @@ export function RoundLaunch({ matchId }: { matchId: string }) {
                   label="Presença"
                   points={signed(context.settings.presencePoints)}
                   onClick={() => flip(player.playerId, "presence")}
-                />
-                <Toggle
-                  on={draft.help}
-                  label="Organização"
-                  points={orgPoints ? signed(orgPoints) : "—"}
-                  disabled={!orgPoints}
-                  onClick={() => flip(player.playerId, "help")}
-                />
-                <Toggle
-                  on={draft.referral}
-                  label="Indicação"
-                  points={signed(context.settings.referralPoints)}
-                  onClick={() => flip(player.playerId, "referral")}
                 />
                 <Toggle
                   on={draft.council}
