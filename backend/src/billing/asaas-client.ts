@@ -124,7 +124,35 @@ export function createAsaasClient(
     createPayment(body: Record<string, unknown>) {
       return request<AsaasPayment>("POST", "/payments", body);
     },
+    tokenizeCreditCard(body: Record<string, unknown>) {
+      return request<AsaasTokenizedCard>("POST", "/creditCard/tokenize", body);
+    },
+    getPixQrCode(paymentId: string) {
+      return request<AsaasPixQrCode>(
+        "GET",
+        `/payments/${encodeURIComponent(paymentId)}/pixQrCode`,
+      );
+    },
+    payWithCreditCard(paymentId: string, body: Record<string, unknown>) {
+      return request<AsaasPayment>(
+        "POST",
+        `/payments/${encodeURIComponent(paymentId)}/payWithCreditCard`,
+        body,
+      );
+    },
   };
 }
+
+export type AsaasTokenizedCard = {
+  creditCardToken?: string | null;
+  creditCardNumber?: string | null;
+  creditCardBrand?: string | null;
+};
+
+export type AsaasPixQrCode = {
+  encodedImage?: string | null;
+  payload?: string | null;
+  expirationDate?: string | null;
+};
 
 export type AsaasClient = ReturnType<typeof createAsaasClient>;

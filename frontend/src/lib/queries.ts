@@ -108,6 +108,7 @@ export interface Player {
   avulso?: boolean;
   photoUrl?: string | null;
   email?: string | null;
+  phone?: string | null;
   isActive?: boolean;
   userId?: string | null;
 }
@@ -249,6 +250,7 @@ export interface PlayerWithRoster {
   position: string;
   photoUrl: string | null;
   email: string | null;
+  phone?: string | null;
   isActive: boolean;
   userId: string | null;
   roster: {
@@ -979,6 +981,7 @@ export async function getPlayersWithRoster(
     position: string;
     photoUrl: string | null;
     email: string | null;
+    phone?: string | null;
     isActive: boolean;
     userId: string | null;
   };
@@ -1050,6 +1053,7 @@ export async function getPlayersWithRoster(
       position: p.position,
       photoUrl: p.photoUrl,
       email: p.email,
+      phone: p.phone ?? null,
       isActive: p.isActive ?? true,
       userId: p.userId,
       roster: byPlayer.get(p.id)!,

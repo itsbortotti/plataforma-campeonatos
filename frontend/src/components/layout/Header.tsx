@@ -37,6 +37,11 @@ const navItems = [
     label: "Loja",
     match: (p: string) => p === "/loja" || p.startsWith("/loja/"),
   },
+  {
+    href: "/jogador",
+    label: "Jogador",
+    match: (p: string) => p === "/jogador",
+  },
 ] as const;
 
 export function Header() {

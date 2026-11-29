@@ -1,3 +1,5 @@
+import { apiGet } from "@/lib/api-server";
+import { MissingPhones } from "@/components/admin/MissingPhones";
 import {
   getCurrentSeason,
   getSeasons,
@@ -34,6 +36,12 @@ export default async function JogadoresPage({
     : [[], []];
 
   const otherSeasons = seasons.filter((s) => s.id !== season?.id);
+  let missingPhones: Array<{ id: string; name: string; nickname: string; isActive: boolean }> = [];
+  try {
+    missingPhones = await apiGet("/api/admin/players/missing-phone");
+  } catch {
+    missingPhones = [];
+  }
 
   return (
     <div className="space-y-6">
@@ -41,10 +49,11 @@ export default async function JogadoresPage({
         title="Jogadores"
         description={
           season
-            ? `Elenco da temporada ${season.name}.`
+            ? `Elenco da temporada ${season.name}. Nome e celular são obrigatórios nos cadastros novos.`
             : "Selecione uma temporada no header para ver o elenco."
         }
       />
+      <MissingPhones players={missingPhones} />
       <PlayersTable
         players={players}
         availablePlayers={availablePlayers}

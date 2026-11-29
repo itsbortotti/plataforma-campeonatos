@@ -19,7 +19,7 @@ export function mapTeam(row: Team) {
   };
 }
 
-/** Resposta pública. E-mail e userId ficam só em mapPlayerAdmin. */
+/** Resposta pública. E-mail, celular e userId ficam só em mapPlayerAdmin. */
 export function mapPlayer(row: Player) {
   return {
     id: row.id,
@@ -35,6 +35,7 @@ export function mapPlayerAdmin(row: Player) {
   return {
     ...mapPlayer(row),
     email: row.email,
+    phone: row.phone,
     userId: row.userId,
   };
 }

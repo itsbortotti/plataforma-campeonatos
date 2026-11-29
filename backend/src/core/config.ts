@@ -18,6 +18,7 @@ export const config = {
   databaseUrl: required("DATABASE_URL"),
   jwtSecret: required("JWT_SECRET"),
   cookieName: process.env.COOKIE_NAME || "sfl_token",
+  playerCookieName: process.env.PLAYER_COOKIE_NAME || "sfl_player",
   corsOrigins: (process.env.CORS_ORIGINS || "http://127.0.0.1:3000")
     .split(",")
     .map((s) => s.trim())

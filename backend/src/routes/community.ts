@@ -58,6 +58,8 @@ const marksSchema = z.object({
       arrival: z.enum(["on_time", "late", "none"]),
       helpPoints: z.number().int().min(0).max(20),
       attendance: z.enum(["presence", "no_show", "none"]),
+      referral: z.boolean().optional(),
+      council: z.boolean().optional(),
     }),
   ),
 });

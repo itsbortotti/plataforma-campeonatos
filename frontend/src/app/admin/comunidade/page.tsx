@@ -41,7 +41,7 @@ export default async function ComunidadeAdminPage({
     <div className="space-y-6">
       <AdminPageHeader
         title="Comunidade SFL"
-        description="Ranking do mês, lançamentos, indicações, tabela de valores e fechamento. O 1º ganha a mensalidade do mês seguinte."
+        description="Lance os pontos do jogo de uma vez. Pagar em dia e votar nas notas continuam automáticos. O 1º ganha a mensalidade do mês seguinte."
       />
       {error || !data ? (
         <p className="text-sm text-destructive">{error ?? "Sem dados."}</p>

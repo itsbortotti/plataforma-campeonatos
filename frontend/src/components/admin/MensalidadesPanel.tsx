@@ -60,11 +60,13 @@ export type BillingOverview = {
     waived: number;
     expectedCents: number;
     receivedCents: number;
+    pendingCents?: number;
   };
   players: Array<{
     playerId: string;
     name: string;
     nickname: string;
+    phone?: string | null;
     teamName: string | null;
     billingType: BillingMethod | null;
     accountStatus: string;

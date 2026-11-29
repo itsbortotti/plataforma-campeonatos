@@ -280,7 +280,7 @@ export async function getMatchMarks(matchId: string, teamId?: string) {
       matchId,
       reversedAt: null,
       automatic: false,
-      kind: { in: ["on_time", "late", "help", "presence", "no_show"] },
+      kind: { in: ["on_time", "late", "help", "presence", "no_show", "referral", "council_bonus"] },
     },
   });
   const slots = new Map(
@@ -290,6 +290,8 @@ export async function getMatchMarks(matchId: string, teamId?: string) {
         arrival: null as "on_time" | "late" | null,
         helpPoints: null as number | null,
         attendance: null as "presence" | "no_show" | null,
+        referral: false,
+        council: false,
       },
     ]),
   );
@@ -301,6 +303,8 @@ export async function getMatchMarks(matchId: string, teamId?: string) {
     if (mark.kind === "help") slot.helpPoints = mark.points;
     if (mark.kind === "presence") slot.attendance = "presence";
     if (mark.kind === "no_show") slot.attendance = "no_show";
+    if (mark.kind === "referral") slot.referral = true;
+    if (mark.kind === "council_bonus") slot.council = true;
   }
   return {
     match: {
@@ -318,6 +322,8 @@ export async function getMatchMarks(matchId: string, teamId?: string) {
       noShowPoints: settings.noShowPoints,
       helpCapPerMatch: settings.helpCapPerMatch,
       helpChoices: helpChoices(settings),
+      referralPoints: settings.referralPoints,
+      councilBonusPoints: settings.councilBonusPoints,
     },
     players: players.map((player) => ({
       ...player,
@@ -331,6 +337,9 @@ export type MarkInput = {
   arrival: "on_time" | "late" | "none";
   helpPoints: number;
   attendance: "presence" | "no_show" | "none";
+  /** Ausente: não mexe no lançamento. O editor antigo não envia estes campos. */
+  referral?: boolean;
+  council?: boolean;
 };
 
 export async function saveMatchMarks(input: {
@@ -382,6 +391,28 @@ export async function saveMatchMarks(input: {
         active: mark.helpPoints > 0,
         note: "Ajuda na organização",
       });
+      if (mark.referral !== undefined) {
+        await setMark(tx, {
+          match,
+          playerId: mark.playerId,
+          actorId: input.actorId,
+          kind: "referral",
+          points: settings.referralPoints,
+          active: mark.referral,
+          note: "Indicação neste jogo",
+        });
+      }
+      if (mark.council !== undefined) {
+        await setMark(tx, {
+          match,
+          playerId: mark.playerId,
+          actorId: input.actorId,
+          kind: "council_bonus",
+          points: settings.councilBonusPoints,
+          active: mark.council,
+          note: "Bônus do conselho neste jogo",
+        });
+      }
     }
   });
   return getMatchMarks(input.matchId, input.teamId);

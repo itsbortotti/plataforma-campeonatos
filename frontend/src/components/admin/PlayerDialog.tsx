@@ -29,6 +29,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { createPlayer, updatePlayer } from "@/app/admin/jogadores/actions";
+import { apiPost } from "@/lib/api";
+import { formatStoredPhone, maskBrazilMobile } from "@/lib/phone-br";
 import type { AuthUser, PlayerWithRoster, Team } from "@/lib/queries";
 
 const positions = [
@@ -104,6 +106,8 @@ export function PlayerDialog({
     player?.userId ?? "none",
   );
   const [isActive, setIsActive] = useState(player?.isActive ?? true);
+  const [phone, setPhone] = useState(formatStoredPhone(player?.phone));
+  const [accessUrl, setAccessUrl] = useState<string | null>(null);
   const [number, setNumber] = useState<string>(
     player?.roster?.number != null ? String(player.roster.number) : "",
   );
@@ -143,6 +147,8 @@ export function PlayerDialog({
     setIsCaptain(player?.roster?.isCaptain ?? false);
     setSelectedUserId(player?.userId ?? "none");
     setIsActive(player?.isActive ?? true);
+    setPhone(formatStoredPhone(player?.phone));
+    setAccessUrl(null);
     setNumber(
       player?.roster?.number != null ? String(player.roster.number) : "",
     );
@@ -365,7 +371,24 @@ export function PlayerDialog({
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="email">Email</Label>
+            <Label htmlFor="phone">Celular</Label>
+            <Input
+              id="phone"
+              name="phone"
+              inputMode="tel"
+              autoComplete="tel"
+              required
+              placeholder="(11) 98888-7777"
+              value={phone}
+              onChange={(event) => setPhone(maskBrazilMobile(event.target.value))}
+            />
+            <p className="text-[10px] text-muted-foreground">
+              Obrigatório. É o celular usado para cobrar e para o jogador entrar no portal.
+            </p>
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="email">E-mail (opcional)</Label>
             <Input
               id="email"
               name="email"
@@ -503,6 +526,35 @@ export function PlayerDialog({
               </div>
             )}
           </div>
+
+          {isEdit && player ? (
+            <div className="space-y-2 rounded-xl border border-border/60 p-3">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  void apiPost<{ url: string }>(`/api/admin/players/${player.id}/access-link`)
+                    .then(async (created) => {
+                      setAccessUrl(created.url);
+                      await navigator.clipboard.writeText(created.url);
+                      toast.success("Link copiado. Vale uma vez. Mande no WhatsApp.");
+                    })
+                    .catch((error: unknown) => {
+                      toast.error(error instanceof Error ? error.message : "Não foi possível gerar o link.");
+                    });
+                }}
+              >
+                Gerar link do portal
+              </Button>
+              {accessUrl ? (
+                <Input readOnly value={accessUrl} aria-label="Link de acesso do jogador" />
+              ) : (
+                <p className="text-[10px] text-muted-foreground">
+                  Link de uso único para o jogador entrar sem código. O celular precisa estar salvo.
+                </p>
+              )}
+            </div>
+          ) : null}
 
           <div className="flex justify-end gap-2 pt-2">
             <Button

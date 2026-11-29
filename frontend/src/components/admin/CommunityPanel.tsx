@@ -9,6 +9,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { MarksEditor } from "@/components/community/MarksEditor";
+import { RoundLaunch } from "@/components/community/RoundLaunch";
+import { CommunityRulesTable } from "@/components/community/CommunityRulesTable";
 
 type HistoryItem = {
   month: string;
@@ -70,6 +72,7 @@ export type CommunityOverview = {
   }>;
   matches: Array<{ id: string; label: string; date: string }>;
   players: PlayerOption[];
+  rules: Array<{ id: string; label: string; pointsLabel: string; detail: string }>;
 };
 
 type Statement = {
@@ -153,7 +156,7 @@ export function CommunityPanel({ data }: { data: CommunityOverview }) {
   const leader = data.ranking[0];
 
   return (
-    <Tabs defaultValue="ranking">
+    <Tabs defaultValue="lancamentos">
       <TabsList className="flex h-auto w-full flex-wrap justify-start">
         <TabsTrigger value="ranking">Ranking</TabsTrigger>
         <TabsTrigger value="lancamentos">Lançamentos</TabsTrigger>
@@ -272,6 +275,7 @@ export function CommunityPanel({ data }: { data: CommunityOverview }) {
       </TabsContent>
 
       <TabsContent value="lancamentos" className="space-y-6 pt-4">
+        <CommunityRulesTable rules={data.rules} />
         <div className="space-y-2 max-w-lg">
           <Label htmlFor="community-match">Jogo</Label>
           <select
@@ -288,7 +292,17 @@ export function CommunityPanel({ data }: { data: CommunityOverview }) {
             ))}
           </select>
         </div>
-        {matchId ? <MarksEditor key={matchId} matchId={matchId} mode="admin" /> : null}
+        {matchId ? <RoundLaunch key={matchId} matchId={matchId} /> : null}
+        {matchId ? (
+          <details className="rounded-xl border border-border/60 p-4">
+            <summary className="cursor-pointer text-sm font-semibold">
+              Atraso e falta sem avisar
+            </summary>
+            <div className="pt-4">
+              <MarksEditor key={`${matchId}-fine`} matchId={matchId} mode="admin" />
+            </div>
+          </details>
+        ) : null}
 
         <form
           className="space-y-3 rounded-xl border border-border/50 p-4 max-w-xl"

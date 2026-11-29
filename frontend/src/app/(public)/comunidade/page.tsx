@@ -3,6 +3,7 @@ import { apiGet } from "@/lib/api";
 import { ApiError } from "@/lib/api-error";
 import { pageMetadata } from "@/lib/seo";
 import { ReferralForm } from "@/components/community/ReferralForm";
+import { CommunityRulesTable } from "@/components/community/CommunityRulesTable";
 
 export const dynamic = "force-dynamic";
 
@@ -250,21 +251,11 @@ function BoardView({ board }: { board: Board }) {
       </section>
 
       <section className="space-y-4">
-        <h2 className="text-xl font-black tracking-tight">Como pontuar</h2>
+        <h2 className="text-xl font-black tracking-tight">Como funciona</h2>
         <p className="text-sm leading-relaxed rounded-2xl border border-border/60 bg-muted/30 p-4">
-          {board.tieBreakRule}
+          {board.tieBreakRule} Pagar em dia e votar nas notas entram sozinhos.
         </p>
-        <ul className="space-y-3">
-          {board.rules.map((rule) => (
-            <li key={rule.id} className="rounded-2xl border border-border/50 p-4">
-              <div className="flex items-baseline justify-between gap-3">
-                <h3 className="font-semibold">{rule.label}</h3>
-                <span className="font-black tabular-nums">{rule.pointsLabel}</span>
-              </div>
-              <p className="mt-1 text-sm text-muted-foreground">{rule.detail}</p>
-            </li>
-          ))}
-        </ul>
+        <CommunityRulesTable rules={board.rules} />
       </section>
 
       <section className="space-y-3 rounded-2xl border border-border/50 p-5">

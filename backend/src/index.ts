@@ -22,9 +22,15 @@ import { billingAdminRoutes } from "./routes/billing-admin.js";
 import { asaasWebhookRoutes } from "./routes/asaas-webhook.js";
 import { communityRoutes } from "./routes/community.js";
 import { storeRoutes } from "./routes/store.js";
+import { playerRoutes } from "./routes/player.js";
+import { PlayerContactError } from "./services/player-contact.js";
 import { formatZodError, isZodError } from "./core/zod-errors.js";
 
-const app = Fastify({ logger: true });
+const app = Fastify({
+  logger: true,
+  // Render fica na frente. O IP do jogador entra no limite de login.
+  trustProxy: true,
+});
 
 await app.register(cors, {
   origin: config.corsOrigins,
@@ -95,39 +101,53 @@ await app.register(billingAdminRoutes);
 await app.register(asaasWebhookRoutes);
 await app.register(communityRoutes);
 await app.register(storeRoutes);
+await app.register(playerRoutes);
 
 app.setErrorHandler((err, _request, reply) => {
   app.log.error(err);
+  // Não devolver o reply: o Fastify manda de novo o valor retornado
+  // e o texto amigável se perde.
+  const fail = (status: number, error: string) => {
+    reply.code(status).send({ error });
+  };
+  if (err instanceof PlayerContactError) {
+    fail(err.statusCode, err.message);
+    return;
+  }
   if (isZodError(err)) {
-    return reply.code(400).send({ error: formatZodError(err) });
+    fail(400, formatZodError(err));
+    return;
   }
   const statusCode =
     typeof err === "object" && err && "statusCode" in err
       ? Number((err as { statusCode?: number }).statusCode)
       : 0;
   if (statusCode === 413) {
-    return reply.code(413).send({ error: "Arquivo maior que 5 MB." });
+    fail(413, "Arquivo maior que 5 MB.");
+    return;
   }
   if (statusCode === 429) {
-    return reply.code(429).send({
-      error: "Muitas tentativas de login. Espere alguns minutos e tente de novo.",
-    });
+    fail(429, "Muitas tentativas de login. Espere alguns minutos e tente de novo.");
+    return;
   }
   const message = err instanceof Error ? err.message : "Erro interno";
   if (message.includes("Unique constraint")) {
     if (message.includes("email")) {
-      return reply
-        .code(400)
-        .send({ error: "Já existe um usuário com este e-mail." });
+      fail(400, "Já existe um usuário com este e-mail.");
+      return;
     }
-    return reply.code(400).send({ error: "Este registro já existe." });
+    if (message.includes("phone")) {
+      fail(400, "Já existe um jogador com este celular.");
+      return;
+    }
+    fail(400, "Este registro já existe.");
+    return;
   }
   if (message.includes("Foreign key")) {
-    return reply
-      .code(400)
-      .send({ error: "Não foi possível salvar: dado relacionado inválido." });
+    fail(400, "Não foi possível salvar: dado relacionado inválido.");
+    return;
   }
-  return reply.code(500).send({ error: "Erro interno. Tente de novo." });
+  fail(500, "Erro interno. Tente de novo.");
 });
 
 await app.listen({ port: config.port, host: "0.0.0.0" });

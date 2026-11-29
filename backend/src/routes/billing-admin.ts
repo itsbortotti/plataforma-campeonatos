@@ -13,6 +13,7 @@ import {
   subscribePlayer,
   syncSubscriptionsFromAsaas,
 } from "../billing/service.js";
+import { generateMonthCharges, waivePlayerMonth } from "../billing/month-batch.js";
 
 function actor(request: { adminUser?: AuthUser }): AuthUser {
   const user = request.adminUser;
@@ -78,6 +79,38 @@ export async function billingAdminRoutes(app: FastifyInstance) {
         actor(request as { adminUser?: AuthUser }),
         body,
       );
+    } catch (error) {
+      return sendKnownError(reply, error);
+    }
+  });
+
+  app.post("/api/admin/billing/months/:month/charges", async (request, reply) => {
+    try {
+      const { month } = z.object({ month: z.string() }).parse(request.params);
+      return await generateMonthCharges(
+        actor(request as { adminUser?: AuthUser }),
+        month,
+        request.ip,
+      );
+    } catch (error) {
+      return sendKnownError(reply, error);
+    }
+  });
+
+  app.post("/api/admin/billing/players/:playerId/waive", async (request, reply) => {
+    try {
+      const { playerId } = z.object({ playerId: z.string().uuid() }).parse(request.params);
+      const body = z
+        .object({
+          month: z.string(),
+          reason: z.string().max(280).optional().nullable(),
+        })
+        .parse(request.body);
+      return await waivePlayerMonth(actor(request as { adminUser?: AuthUser }), {
+        playerId,
+        month: body.month,
+        reason: body.reason,
+      });
     } catch (error) {
       return sendKnownError(reply, error);
     }

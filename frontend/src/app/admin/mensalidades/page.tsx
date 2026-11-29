@@ -6,6 +6,7 @@ import {
   MensalidadesPanel,
   type BillingOverview,
 } from "@/components/admin/MensalidadesPanel";
+import { MonthFeesPanel } from "@/components/admin/MonthFeesPanel";
 
 function currentMonth() {
   return new Intl.DateTimeFormat("en-CA", {
@@ -48,13 +49,23 @@ export default async function MensalidadesPage({
   return (
     <div className="space-y-6">
       <AdminPageHeader
-        title="Mensalidades"
-        description="Quem pagou, quem está pendente ou atrasado, com o link de cada fatura para o WhatsApp."
+        title="Mensalidades do mês"
+        description="Quem está pago, pendente, atrasado ou isento. Gere as cobranças, marque dinheiro ou isente o campeão da Comunidade."
       />
       {error || !overview ? (
         <p className="text-sm text-destructive">{error ?? "Sem dados."}</p>
       ) : (
-        <MensalidadesPanel overview={overview} seasonId={seasonId} />
+        <>
+          <MonthFeesPanel overview={overview} />
+          <details className="rounded-2xl border border-border/60 p-4">
+            <summary className="cursor-pointer text-sm font-semibold">
+              Assinatura recorrente e multa de suspensão
+            </summary>
+            <div className="pt-4">
+              <MensalidadesPanel overview={overview} seasonId={seasonId} />
+            </div>
+          </details>
+        </>
       )}
     </div>
   );

@@ -100,6 +100,18 @@ function dateKey(value: Date): string {
   return value.toISOString().slice(0, 10);
 }
 
+export async function ensureBillingCustomer(input: {
+  playerId: string;
+  name: string;
+  email: string | null;
+  cpf: string;
+  mobilePhone: string | null;
+  customerId: string | null;
+}) {
+  const config = requireConfig();
+  return ensureCustomer({ ...input, config });
+}
+
 async function ensureCustomer(input: {
   playerId: string;
   name: string;
@@ -708,6 +720,7 @@ export async function getBillingOverview(input: {
       id: true,
       name: true,
       nickname: true,
+      phone: true,
       rosters: {
         where: seasonId ? { seasonId } : { season: { isCurrent: true } },
         take: 1,
@@ -739,6 +752,7 @@ export async function getBillingOverview(input: {
     waived: 0,
     expectedCents: 0,
     receivedCents: 0,
+    pendingCents: 0,
   };
 
   const rows = players.map((player) => {
@@ -767,12 +781,16 @@ export async function getBillingOverview(input: {
     if (subscription) {
       summary.expectedCents += subscription.valueCents;
       if (monthStatus === "paid") summary.receivedCents += subscription.valueCents;
+      if (monthStatus === "pending" || monthStatus === "overdue") {
+        summary.pendingCents += subscription.valueCents;
+      }
     }
 
     return {
       playerId: player.id,
       name: player.name,
       nickname: player.nickname,
+      phone: player.phone,
       teamName: player.rosters[0]?.team?.name ?? null,
       billingType: player.billing?.billingType ?? null,
       accountStatus: (player.billing?.status ?? "none") as AccountStatus,
