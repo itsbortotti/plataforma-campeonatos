@@ -37,6 +37,12 @@ export function SponsorLogo({
   const failed = failedSrc === imageUrl;
 
   const showImage = imageUrl.length > 0 && !failed;
+  // Remoto e SVG passam direto. O otimizador do next/image lança erro
+  // se o host não está em remotePatterns, e aí o fallback do nome não roda.
+  const localRaster =
+    imageUrl.startsWith("/") &&
+    !imageUrl.startsWith("//") &&
+    !/\.svg(?:$|\?)/i.test(imageUrl);
   const card = (
     <span
       data-sponsor-logo=""
@@ -57,6 +63,7 @@ export function SponsorLogo({
             title={name}
             fill
             sizes="(max-width: 640px) 120px, 160px"
+            unoptimized={!localRaster}
             className="object-contain object-center"
             onError={() => setFailedSrc(imageUrl)}
           />
