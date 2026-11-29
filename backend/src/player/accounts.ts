@@ -254,10 +254,23 @@ export async function rejectRegistration(actor: { id: string; email: string }, p
   if (!player || player.registrationStatus !== "pending") {
     throw new PlayerPortalError(404, "Cadastro pendente não encontrado.");
   }
-  await prisma.player.update({
-    where: { id: player.id },
-    data: { registrationStatus: "rejected" },
-  });
+  await prisma.$transaction([
+    prisma.player.update({
+      where: { id: player.id },
+      data: {
+        registrationStatus: "rejected",
+        isActive: false,
+        email: null,
+        phone: null,
+        cpf: null,
+        passwordHash: null,
+      },
+    }),
+    prisma.playerBilling.updateMany({
+      where: { playerId: player.id },
+      data: { cpf: null },
+    }),
+  ]);
   await writeAudit({
     userId: actor.id,
     userEmail: actor.email,

@@ -255,7 +255,8 @@ export async function updatePlayerProfile(
   playerId: string,
   input: { name?: string; phone?: string; email?: string | null; cpf?: string | null },
 ) {
-  const data: { name?: string; phone?: string; email?: string | null } = {};
+  const data: { name?: string; phone?: string; email?: string | null; cpf?: string | null } = {};
+  let nextCpf: string | null | undefined;
   if (input.name !== undefined) data.name = requirePlayerName(input.name);
   if (input.phone !== undefined) {
     const phone = normalizeBrazilMobile(input.phone);
@@ -283,11 +284,23 @@ export async function updatePlayerProfile(
     if (digits && !isValidCpf(digits)) {
       throw new PlayerPortalError(400, "CPF inválido.");
     }
-    await prisma.playerBilling.upsert({
-      where: { playerId },
-      create: { playerId, cpf: digits || null },
-      update: { cpf: digits || null },
-    });
+    nextCpf = digits || null;
+    if (nextCpf) {
+      const [otherPlayer, otherBilling] = await Promise.all([
+        prisma.player.findFirst({
+          where: { cpf: nextCpf, NOT: { id: playerId } },
+          select: { id: true },
+        }),
+        prisma.playerBilling.findFirst({
+          where: { cpf: nextCpf, NOT: { playerId } },
+          select: { id: true },
+        }),
+      ]);
+      if (otherPlayer || otherBilling) {
+        throw new PlayerPortalError(409, "Este CPF já está cadastrado.");
+      }
+    }
+    data.cpf = nextCpf;
   }
   try {
     await prisma.player.update({ where: { id: playerId }, data });
@@ -299,6 +312,13 @@ export async function updatePlayerProfile(
       throw new PlayerPortalError(409, "Este celular já está em outro jogador.");
     }
     throw error;
+  }
+  if (nextCpf !== undefined) {
+    await prisma.playerBilling.upsert({
+      where: { playerId },
+      create: { playerId, cpf: nextCpf },
+      update: { cpf: nextCpf },
+    });
   }
   return getPlayerProfile(playerId);
 }
