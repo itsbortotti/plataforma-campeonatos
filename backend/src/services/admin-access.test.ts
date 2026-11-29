@@ -4,6 +4,9 @@ import { allowsCapabilities, capabilitiesForAdminRequest } from "./admin-access.
 describe("permissões do admin", () => {
   it("liga cada área ao perfil que já existe", () => {
     expect(capabilitiesForAdminRequest("GET", "/api/admin/players?all=1")).toEqual(["manage_players"]);
+    expect(capabilitiesForAdminRequest("POST", "/api/admin/players/abc/access-link")).toEqual([
+      "manage_players",
+    ]);
     expect(capabilitiesForAdminRequest("POST", "/api/admin/registrations/x/approve")).toEqual([
       "manage_players",
     ]);

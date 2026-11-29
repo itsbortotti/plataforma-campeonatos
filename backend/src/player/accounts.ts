@@ -7,6 +7,7 @@ import {
   decideLogin,
   digitsMatch,
   duplicateFieldMessage,
+  REGISTRATION_TAKEN,
   hitWindow,
   loginMessage,
   windowIsFull,
@@ -80,9 +81,9 @@ export async function registerPlayer(input: {
     prisma.player.findUnique({ where: { cpf: draft.cpf }, select: { id: true } }),
     prisma.playerBilling.findFirst({ where: { cpf: draft.cpf }, select: { id: true } }),
   ]);
-  if (byPhone) throw new PlayerPortalError(409, duplicateFieldMessage("phone"));
-  if (byEmail) throw new PlayerPortalError(409, duplicateFieldMessage("email"));
-  if (byCpf || billingCpf) throw new PlayerPortalError(409, duplicateFieldMessage("cpf"));
+  if (byPhone || byEmail || byCpf || billingCpf) {
+    throw new PlayerPortalError(409, REGISTRATION_TAKEN);
+  }
 
   try {
     const player = await prisma.player.create({
@@ -107,8 +108,7 @@ export async function registerPlayer(input: {
       message: "Cadastro enviado. Você entra depois que o admin aprovar.",
     };
   } catch (error) {
-    const message = uniqueError(error);
-    if (message) throw new PlayerPortalError(409, message);
+    if (uniqueError(error)) throw new PlayerPortalError(409, REGISTRATION_TAKEN);
     throw error;
   }
 }

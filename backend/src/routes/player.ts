@@ -4,6 +4,7 @@ import { isZodError } from "../core/zod-errors.js";
 import { AsaasApiError } from "../billing/asaas-client.js";
 import { BillingError } from "../billing/service.js";
 import { requireAdmin } from "../core/auth.js";
+import { enforceAdminCapability } from "../services/admin-access.js";
 import { writeAudit } from "../services/audit.js";
 import { playerLoginRateLimitKey } from "../services/login-rate-limit.js";
 import { PlayerContactError } from "../services/player-contact.js";
@@ -306,6 +307,7 @@ export async function playerRoutes(app: FastifyInstance) {
   app.post("/api/admin/players/:id/access-link", async (request, reply) => {
     const admin = await requireAdmin(request, reply);
     if (!admin) return;
+    if (!(await enforceAdminCapability(admin, request, reply))) return;
     try {
       const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
       const created = await createPlayerAccessLink(id, admin.id);

@@ -272,8 +272,9 @@ export async function updatePlayerProfile(
   }
   if (input.email !== undefined) {
     const email = input.email?.trim().toLowerCase() ?? "";
-    if (!email) data.email = null;
-    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    if (!email) {
+      throw new PlayerPortalError(400, "O e-mail é o login. Para trocar, fale com o admin.");
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       throw new PlayerPortalError(400, "E-mail inválido.");
     } else data.email = email;
   }

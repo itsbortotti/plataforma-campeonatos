@@ -70,6 +70,10 @@ export function validateRegistration(input: {
   return { ok: true, draft: { name, nickname, phone, nationalPhone, cpf, email } };
 }
 
+/** Resposta única do autocadastro. Não diz qual dado já existe. */
+export const REGISTRATION_TAKEN =
+  "Não foi possível concluir o cadastro. Se você já joga, entre ou fale com o admin.";
+
 export function duplicateFieldMessage(target: string): string {
   const key = target.toLowerCase();
   if (key.includes("email")) return "Este e-mail já está cadastrado.";

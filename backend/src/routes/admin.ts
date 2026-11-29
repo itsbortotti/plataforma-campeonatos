@@ -33,7 +33,7 @@ import {
 import { PlayerPortalError } from "../player/portal.js";
 import { archiveNotice, createNotice, listNoticesForAdmin } from "../services/notices.js";
 import { NoticeError } from "../services/notices.js";
-import { mapMatch, mapPlayerAdmin, mapTeam } from "../services/mappers.js";
+import { mapEvent, mapMatch, mapPlayerAdmin, mapTeam } from "../services/mappers.js";
 import { liveBus } from "../services/live-bus.js";
 import {
   generateKnockoutBracket,
@@ -1102,8 +1102,9 @@ export async function adminRoutes(app: FastifyInstance) {
       },
       include: { player: true, assistPlayer: true, playerIn: true },
     });
-    liveBus.publish(id, "event", event);
-    return event;
+    const safe = mapEvent(event);
+    liveBus.publish(id, "event", safe);
+    return safe;
   });
 
   app.patch("/api/admin/events/:eventId", async (request) => {
@@ -1125,8 +1126,9 @@ export async function adminRoutes(app: FastifyInstance) {
       data: body,
       include: { player: true, assistPlayer: true, playerIn: true },
     });
-    liveBus.publish(event.matchId, "event", event);
-    return event;
+    const safe = mapEvent(event);
+    liveBus.publish(event.matchId, "event", safe);
+    return safe;
   });
 
   app.delete("/api/admin/events/:eventId", async (request) => {

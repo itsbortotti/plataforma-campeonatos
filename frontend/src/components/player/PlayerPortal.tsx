@@ -212,7 +212,7 @@ function DataSection({ profile, onSaved }: { profile: Profile; onSaved: (profile
     try {
       const saved = await apiPatch<Profile>("/api/player/me", {
         name,
-        email: email.trim() || null,
+        email: email.trim(),
         cpf: cpf.trim() || null,
       });
       onSaved(saved);
@@ -232,7 +232,7 @@ function DataSection({ profile, onSaved }: { profile: Profile; onSaved: (profile
         void save();
       }}
     >
-      <p className="text-sm text-muted-foreground">Nome e celular são obrigatórios. E-mail e CPF são opcionais. O CPF só é pedido de verdade no cartão.</p>
+      <p className="text-sm text-muted-foreground">O e-mail é o login e não pode ficar vazio. O celular só o admin troca.</p>
       <Field label="Nome" id="me-name">
         <Input id="me-name" value={name} onChange={(event) => setName(event.target.value)} required />
       </Field>
@@ -241,7 +241,7 @@ function DataSection({ profile, onSaved }: { profile: Profile; onSaved: (profile
       </Field>
       <p className="text-xs text-muted-foreground">O celular é o login. Para trocar, peça ao admin da liga.</p>
       <Field label="E-mail" id="me-email">
-        <Input id="me-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} />
+        <Input id="me-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} required />
       </Field>
       <Field label="CPF" id="me-cpf">
         <Input id="me-cpf" inputMode="numeric" value={cpf} onChange={(event) => setCpf(maskCpf(event.target.value))} />

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   decideLogin,
   duplicateFieldMessage,
+  REGISTRATION_TAKEN,
   hitWindow,
   LOGIN_INVALID,
   LOGIN_LOCKED,
@@ -141,10 +142,14 @@ describe("aprovação e cobrança", () => {
     ).toBe(false);
   });
 
-  it("aponta o campo repetido sem misturar com o login", () => {
+  it("aponta o campo repetido só para o admin", () => {
     expect(duplicateFieldMessage("players_email_key")).toMatch(/e-mail/i);
     expect(duplicateFieldMessage("players_phone_key")).toMatch(/celular/i);
     expect(duplicateFieldMessage("players_cpf_key")).toMatch(/CPF/);
+  });
+
+  it("o autocadastro não diz qual dado já existe", () => {
+    expect(REGISTRATION_TAKEN).not.toMatch(/cpf|e-mail|celular/i);
   });
 });
 

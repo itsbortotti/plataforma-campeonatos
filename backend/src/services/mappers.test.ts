@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Player } from "@prisma/client";
-import { mapPlayer, mapPlayerAdmin } from "./mappers.js";
+import { mapEvent, mapPlayer, mapPlayerAdmin } from "./mappers.js";
 
 function player(email: string): Player {
   return {
@@ -54,5 +54,32 @@ describe("mapPlayer público", () => {
     expect(JSON.stringify(admin)).not.toContain("39053344705");
     expect(admin.phone).toBe("+5511988887777");
     expect(admin.userId).toBe("22222222-2222-4222-8222-222222222222");
+  });
+
+  it("o evento ao vivo não carrega CPF, e-mail nem hash", () => {
+    const row = player("jogador@example.com");
+    const event = mapEvent({
+      id: "e1",
+      matchId: "m1",
+      teamId: null,
+      playerId: row.id,
+      assistPlayerId: null,
+      playerInId: null,
+      type: "goal",
+      elapsedSeconds: 10,
+      description: null,
+      youtubeTimestampSeconds: null,
+      createdAt: row.createdAt,
+      updatedAt: row.createdAt,
+      player: row,
+      assistPlayer: null,
+      playerIn: null,
+    });
+    const json = JSON.stringify(event);
+    expect(json).not.toContain("39053344705");
+    expect(json).not.toContain("jogador@example.com");
+    expect(json).not.toContain("$2a$hash-secreto");
+    expect(json).not.toContain("+5511988887777");
+    expect(event.player).toEqual({ id: row.id, name: row.name, nickname: row.nickname });
   });
 });

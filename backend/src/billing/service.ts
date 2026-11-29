@@ -749,7 +749,7 @@ export async function getBillingOverview(input: {
   const seasonId = input.seasonId || null;
 
   const players = await prisma.player.findMany({
-    where: { isActive: true },
+    where: { isActive: true, registrationStatus: "approved", feeType: "mensalista" },
     orderBy: [{ name: "asc" }],
     select: {
       id: true,
