@@ -20,6 +20,7 @@ import { ensureBillingCustomer } from "../billing/service.js";
 import { createPrismaBillingRepository } from "../billing/prisma-repo.js";
 import { loadBoard } from "../community/service.js";
 import { monthLabel } from "../community/ranking.js";
+import { isCollectibleAsaasPayment } from "../billing/month-plan.js";
 import { nationalMobileDigits, normalizeBrazilMobile } from "../services/phone.js";
 import { requirePlayerName } from "../services/player-contact.js";
 import {
@@ -449,8 +450,7 @@ export async function listPlayerCharges(playerId: string) {
         canPay:
           !charge.waivedAt &&
           (charge.status === "pending" || charge.status === "overdue") &&
-          !charge.asaasPaymentId.startsWith("manual_") &&
-          !charge.asaasPaymentId.startsWith("waive_"),
+          isCollectibleAsaasPayment(charge.asaasPaymentId),
       };
     }),
   };
@@ -471,7 +471,7 @@ export async function payPlayerCharge(
   if (charge.status === "received" || charge.status === "confirmed") {
     throw new PlayerPortalError(400, "Esta mensalidade já está paga.");
   }
-  if (charge.asaasPaymentId.startsWith("manual_") || charge.asaasPaymentId.startsWith("waive_")) {
+  if (!isCollectibleAsaasPayment(charge.asaasPaymentId)) {
     throw new PlayerPortalError(400, "Esta cobrança não está no Asaas. Fale com o admin.");
   }
   const owner = await prisma.player.findUnique({

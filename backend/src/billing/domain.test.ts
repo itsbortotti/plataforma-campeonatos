@@ -133,6 +133,12 @@ describe("status da cobrança", () => {
         today,
       ),
     ).toBe("waived");
+    expect(
+      monthStatusOf(
+        { status: "canceled", dueDate: "2026-12-10", waived: true },
+        today,
+      ),
+    ).toBe("waived");
   });
 
   it("marca pendente vencido como atrasado", () => {

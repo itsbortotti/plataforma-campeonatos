@@ -637,6 +637,7 @@ model BillingCharge {
   @@index([referenceMonth, status])
   @@index([playerBillingId, referenceMonth])
   @@index([kind, status])
+  /// Índice parcial no SQL: uma mensalidade viva por jogador e mês.
   @@map("billing_charges")
 }
 

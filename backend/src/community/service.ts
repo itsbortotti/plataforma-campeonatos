@@ -15,6 +15,7 @@ import {
   type ScoreKind,
   type ScoreSettings,
 } from "./ranking.js";
+import { cancelCollectiblePayment } from "../billing/month-batch.js";
 import {
   CommunityError,
   assertMonthOpen,
@@ -794,6 +795,18 @@ export async function closeCommunityMonth(actor: Actor, monthKey: string) {
   }
   const prizeMonth = nextMonthKey(monthKey);
   const now = new Date();
+  const openPreview = await prisma.billingCharge.findFirst({
+    where: {
+      kind: "subscription",
+      referenceMonth: prizeMonth,
+      waivedAt: null,
+      status: { in: ["pending", "overdue"] },
+      playerBilling: { playerId: leader.playerId },
+    },
+    orderBy: { dueDate: "asc" },
+    select: { asaasPaymentId: true },
+  });
+  if (openPreview) await cancelCollectiblePayment(openPreview.asaasPaymentId);
 
   try {
     return await prisma.$transaction(async (tx) => {
@@ -827,7 +840,7 @@ export async function closeCommunityMonth(actor: Actor, monthKey: string) {
         const reason = `Isenção Comunidade SFL — campeão de ${monthLabel(monthKey)}`;
         await tx.billingCharge.update({
           where: { id: charge.id },
-          data: { waivedAt: now, waiverReason: reason },
+          data: { waivedAt: now, waiverReason: reason, invoiceUrl: null },
         });
         waived = true;
         prizeNote = `Isenção registrada na mensalidade de ${monthLabel(prizeMonth)}.`;

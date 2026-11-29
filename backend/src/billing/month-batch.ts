@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
+import { Prisma } from "@prisma/client";
 import { prisma } from "../core/prisma.js";
 import { writeAudit } from "../services/audit.js";
 import { nationalMobileDigits } from "../services/phone.js";
-import { AsaasApiError } from "./asaas-client.js";
+import { AsaasApiError, createAsaasClient } from "./asaas-client.js";
+import { readAsaasConfig } from "./asaas-config.js";
 import {
   centsToReais,
   chargeWriteFromPayment,
@@ -11,7 +13,12 @@ import {
   isValidCpf,
   saoPauloDate,
 } from "./domain.js";
-import { planMonthCharge, type MonthChargeExisting } from "./month-plan.js";
+import {
+  isCollectibleAsaasPayment,
+  monthReserveId,
+  planMonthCharge,
+  type MonthChargeExisting,
+} from "./month-plan.js";
 import { createPrismaBillingRepository } from "./prisma-repo.js";
 import {
   BillingError,
@@ -24,6 +31,95 @@ type ChargeRow = {
   status: string;
   waivedAt: Date | null;
 };
+
+const STALE_RESERVE_MS = 2 * 60 * 1000;
+
+function isUniqueConflict(error: unknown): boolean {
+  return error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
+}
+
+/**
+ * Reserva a vaga do mês antes de falar com o Asaas.
+ * A segunda tentativa esbarra no índice e não abre outra fatura.
+ */
+async function claimMonthSlot(input: {
+  billingId: string;
+  month: string;
+  valueCents: number;
+  dueDate: string;
+}): Promise<{ chargeId: string; reserveId: string } | "busy"> {
+  const reserveId = monthReserveId(input.billingId, input.month);
+  const live = await prisma.billingCharge.findFirst({
+    where: {
+      playerBillingId: input.billingId,
+      kind: "subscription",
+      referenceMonth: input.month,
+      status: { notIn: ["canceled", "refunded"] },
+    },
+  });
+  if (live && live.asaasPaymentId !== reserveId && !live.asaasPaymentId.startsWith(`${reserveId}:claim:`)) {
+    return "busy";
+  }
+  if (!live) {
+    try {
+      const created = await prisma.billingCharge.create({
+        data: {
+          playerBillingId: input.billingId,
+          asaasPaymentId: reserveId,
+          kind: "subscription",
+          referenceMonth: input.month,
+          valueCents: input.valueCents,
+          status: "pending",
+          billingType: "PIX",
+          dueDate: new Date(`${input.dueDate}T00:00:00.000Z`),
+          settlementSource: "asaas",
+        },
+      });
+      return { chargeId: created.id, reserveId };
+    } catch (error) {
+      if (isUniqueConflict(error)) return "busy";
+      throw error;
+    }
+  }
+  const staleBefore = new Date(Date.now() - STALE_RESERVE_MS);
+  if (live.createdAt > staleBefore) return "busy";
+  const claimId = `${reserveId}:claim:${randomUUID()}`;
+  const claimed = await prisma.billingCharge.updateMany({
+    where: {
+      id: live.id,
+      asaasPaymentId: reserveId,
+      createdAt: { lt: staleBefore },
+    },
+    data: { asaasPaymentId: claimId },
+  });
+  if (claimed.count !== 1) return "busy";
+  return { chargeId: live.id, reserveId: claimId };
+}
+
+async function releaseReservation(chargeId: string, reserveId: string) {
+  await prisma.billingCharge.deleteMany({
+    where: { id: chargeId, asaasPaymentId: reserveId },
+  });
+}
+
+/** Cancela a fatura no Asaas. Sem isso o Pix continua pagável depois da isenção. */
+export async function cancelCollectiblePayment(paymentId: string) {
+  if (!isCollectibleAsaasPayment(paymentId)) return;
+  const config = readAsaasConfig();
+  if (!config) {
+    throw new BillingError(
+      409,
+      "Esta cobrança ainda está no Asaas e a integração está desligada. Não dá para isentar sem cancelar a fatura.",
+    );
+  }
+  const client = createAsaasClient(config);
+  try {
+    await client.deletePayment(paymentId);
+  } catch (error) {
+    if (error instanceof AsaasApiError && error.status === 404) return;
+    throw error;
+  }
+}
 
 function existingOf(charges: ChargeRow[]): MonthChargeExisting {
   const live = charges.filter((charge) => charge.status !== "canceled");
@@ -117,6 +213,22 @@ export async function generateMonthCharges(
         });
       }
 
+      const slot = await claimMonthSlot({
+        billingId: billing.id,
+        month,
+        valueCents: settings.monthlyAmountCents,
+        dueDate,
+      });
+      if (slot === "busy") {
+        items.push({
+          playerId: player.id,
+          name: player.name,
+          outcome: "skipped",
+          message: "Já existe cobrança deste mês.",
+        });
+        continue;
+      }
+
       const base = {
         customer: ensured.customerId,
         value: centsToReais(settings.monthlyAmountCents),
@@ -126,6 +238,7 @@ export async function generateMonthCharges(
       };
       let usedCard = false;
       let payment;
+      try {
       if (plan.method === "CREDIT_CARD" && billing.creditCardToken) {
         try {
           payment = await ensured.client.createPayment({
@@ -149,6 +262,26 @@ export async function generateMonthCharges(
         });
       }
 
+      const swapped = await prisma.billingCharge.updateMany({
+        where: { id: slot.chargeId, asaasPaymentId: slot.reserveId },
+        data: { asaasPaymentId: payment.id },
+      });
+      if (swapped.count !== 1) {
+        if (isCollectibleAsaasPayment(payment.id)) {
+          try {
+            await ensured.client.deletePayment(payment.id);
+          } catch (error) {
+            if (!(error instanceof AsaasApiError)) throw error;
+          }
+        }
+        items.push({
+          playerId: player.id,
+          name: player.name,
+          outcome: "skipped",
+          message: "Já existe cobrança deste mês.",
+        });
+        continue;
+      }
       const repo = createPrismaBillingRepository();
       await repo.upsertCharge(
         chargeWriteFromPayment({
@@ -171,6 +304,10 @@ export async function generateMonthCharges(
             ? "O cartão não passou. Cobrança gerada no Pix."
             : "Cobrança Pix gerada.",
       });
+      } catch (error) {
+        await releaseReservation(slot.chargeId, slot.reserveId);
+        throw error;
+      }
     } catch (error) {
       const message =
         error instanceof AsaasApiError || error instanceof BillingError
@@ -237,9 +374,10 @@ export async function waivePlayerMonth(
   const now = new Date();
   const dueDay = String(Math.min(28, Math.max(1, settings.dueDay))).padStart(2, "0");
   if (existing) {
+    await cancelCollectiblePayment(existing.asaasPaymentId);
     await prisma.billingCharge.update({
       where: { id: existing.id },
-      data: { waivedAt: now, waiverReason: reason },
+      data: { waivedAt: now, waiverReason: reason, invoiceUrl: null },
     });
   } else {
     await prisma.billingCharge.create({

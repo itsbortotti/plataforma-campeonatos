@@ -124,6 +124,12 @@ export function createAsaasClient(
     createPayment(body: Record<string, unknown>) {
       return request<AsaasPayment>("POST", "/payments", body);
     },
+    deletePayment(id: string) {
+      return request<{ deleted?: boolean; id?: string }>(
+        "DELETE",
+        `/payments/${encodeURIComponent(id)}`,
+      );
+    },
     tokenizeCreditCard(body: Record<string, unknown>) {
       return request<AsaasTokenizedCard>("POST", "/creditCard/tokenize", body);
     },

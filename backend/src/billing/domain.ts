@@ -320,8 +320,9 @@ export function monthStatusOf(
   charge: { status: ChargeStatus; dueDate: string; waived?: boolean } | null,
   today: string,
 ): MonthStatus {
-  if (!charge || charge.status === "canceled") return "none";
+  if (!charge) return "none";
   if (charge.waived) return "waived";
+  if (charge.status === "canceled") return "none";
   if (charge.status === "received" || charge.status === "confirmed") return "paid";
   if (charge.status === "refunded") return "refunded";
   if (charge.status === "overdue" || charge.dueDate < today) return "overdue";

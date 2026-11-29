@@ -1,5 +1,17 @@
 export type MonthChargeExisting = "none" | "open" | "paid" | "waived" | "canceled";
 
+const LOCAL_PAYMENT_PREFIXES = ["manual_", "waive_", "reserve:"];
+
+/** Cobrança que ainda pode ser paga no Asaas. Reservas e baixas locais não. */
+export function isCollectibleAsaasPayment(paymentId: string): boolean {
+  return !LOCAL_PAYMENT_PREFIXES.some((prefix) => paymentId.startsWith(prefix));
+}
+
+/** Uma reserva por jogador e mês. O id único impede a segunda cobrança. */
+export function monthReserveId(playerBillingId: string, month: string): string {
+  return `reserve:${playerBillingId}:${month}`;
+}
+
 export type MonthChargePlan =
   | { action: "skip"; reason: string }
   | { action: "create"; method: "PIX" | "CREDIT_CARD" };

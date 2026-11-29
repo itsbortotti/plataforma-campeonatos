@@ -5,7 +5,11 @@ import {
   isStorePaymentReference,
   storePaymentReference,
 } from "../billing/domain.js";
-import { planMonthCharge } from "../billing/month-plan.js";
+import {
+  isCollectibleAsaasPayment,
+  monthReserveId,
+  planMonthCharge,
+} from "../billing/month-plan.js";
 import { playerLoginRateLimitKey } from "../services/login-rate-limit.js";
 import {
   hashLoginCode,
@@ -61,6 +65,13 @@ describe("cobrança do mês", () => {
         existing: "waived",
       }).action,
     ).toBe("skip");
+  });
+
+  it("não trata reserva, baixa manual ou isenção como fatura do Asaas", () => {
+    expect(isCollectibleAsaasPayment("pay_123")).toBe(true);
+    expect(isCollectibleAsaasPayment("manual_abc")).toBe(false);
+    expect(isCollectibleAsaasPayment("waive_abc")).toBe(false);
+    expect(isCollectibleAsaasPayment(monthReserveId("bill", "2026-11"))).toBe(false);
   });
 });
 
