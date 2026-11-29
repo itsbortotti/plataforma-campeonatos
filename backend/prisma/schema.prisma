@@ -812,6 +812,12 @@ enum CommunityScoreKind {
   presence
   no_show
   council_bonus
+  task
+}
+
+enum CommunityTaskScope {
+  match
+  month
 }
 
 enum CommunityReferralStatus {
@@ -842,6 +848,28 @@ model CommunityScoreSettings {
   @@map("community_score_settings")
 }
 
+/// Catálogo das tarefas da Comunidade. O admin edita nome, pontos, ativo e ordem.
+/// A marcação do jogo não escolhe o valor: usa o points desta linha.
+model CommunityTask {
+  id           String             @id @default(uuid()) @db.Uuid
+  code         String             @unique
+  name         String
+  points       Int
+  active       Boolean            @default(true)
+  sortOrder    Int                @default(0) @map("sort_order")
+  requiresNote Boolean            @default(false) @map("requires_note")
+  /// month também pode ser lançada fora do jogo, uma vez por jogador no mês.
+  scope        CommunityTaskScope @default(match)
+  detail       String
+  createdAt    DateTime           @default(now()) @map("created_at")
+  updatedAt    DateTime           @updatedAt @map("updated_at")
+
+  entries CommunityScoreEntry[]
+
+  @@index([active, sortOrder])
+  @@map("community_tasks")
+}
+
 /// Cada lançamento de ponto. Automáticos usam referenceKey única por tipo.
 model CommunityScoreEntry {
   id           String             @id @default(uuid()) @db.Uuid
@@ -849,6 +877,7 @@ model CommunityScoreEntry {
   kind         CommunityScoreKind
   points       Int
   matchId      String?            @map("match_id") @db.Uuid
+  taskId       String?            @map("task_id") @db.Uuid
   referenceKey String?            @map("reference_key")
   automatic    Boolean            @default(false)
   note         String?
@@ -858,14 +887,16 @@ model CommunityScoreEntry {
   reversedById String?            @map("reversed_by_id") @db.Uuid
   createdAt    DateTime           @default(now()) @map("created_at")
 
-  player     Player @relation(fields: [playerId], references: [id], onDelete: Cascade)
-  match      Match? @relation(fields: [matchId], references: [id], onDelete: SetNull)
-  createdBy  User?  @relation("CommunityScoreAuthor", fields: [createdById], references: [id], onDelete: SetNull)
-  reversedBy User?  @relation("CommunityScoreReverser", fields: [reversedById], references: [id], onDelete: SetNull)
+  player     Player         @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  match      Match?         @relation(fields: [matchId], references: [id], onDelete: SetNull)
+  task       CommunityTask? @relation(fields: [taskId], references: [id], onDelete: Restrict)
+  createdBy  User?          @relation("CommunityScoreAuthor", fields: [createdById], references: [id], onDelete: SetNull)
+  reversedBy User?          @relation("CommunityScoreReverser", fields: [reversedById], references: [id], onDelete: SetNull)
 
   @@unique([kind, referenceKey])
   @@index([playerId, occurredAt])
   @@index([matchId])
+  @@index([taskId])
   @@index([occurredAt])
   @@map("community_score_entries")
 }

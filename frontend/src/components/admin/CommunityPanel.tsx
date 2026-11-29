@@ -9,7 +9,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { MarksEditor } from "@/components/community/MarksEditor";
+import { MonthTaskLaunch } from "@/components/community/MonthTaskLaunch";
 import { RoundLaunch } from "@/components/community/RoundLaunch";
+import { TaskMarks } from "@/components/community/TaskMarks";
 import { CommunityRulesTable } from "@/components/community/CommunityRulesTable";
 
 type HistoryItem = {
@@ -73,6 +75,17 @@ export type CommunityOverview = {
   matches: Array<{ id: string; label: string; date: string }>;
   players: PlayerOption[];
   rules: Array<{ id: string; label: string; pointsLabel: string; detail: string }>;
+  tasks: Array<{
+    id: string;
+    code: string;
+    name: string;
+    points: number;
+    active: boolean;
+    sortOrder: number;
+    requiresNote: boolean;
+    scope: "match" | "month";
+    detail: string;
+  }>;
 };
 
 type Statement = {
@@ -292,6 +305,12 @@ export function CommunityPanel({ data }: { data: CommunityOverview }) {
             ))}
           </select>
         </div>
+        {matchId ? (
+          <div className="space-y-3">
+            <h3 className="font-semibold">Tarefas do jogo</h3>
+            <TaskMarks key={`${matchId}-tasks`} matchId={matchId} mode="admin" />
+          </div>
+        ) : null}
         {matchId ? <RoundLaunch key={matchId} matchId={matchId} /> : null}
         {matchId ? (
           <details className="rounded-xl border border-border/60 p-4">
@@ -340,6 +359,8 @@ export function CommunityPanel({ data }: { data: CommunityOverview }) {
             Lançar bônus
           </Button>
         </form>
+
+        <MonthTaskLaunch tasks={data.tasks ?? []} players={data.players} month={data.month} />
       </TabsContent>
 
       <TabsContent value="indicacoes" className="space-y-6 pt-4">

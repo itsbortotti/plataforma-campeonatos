@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { apiGet } from "@/lib/api-server";
 import { ApiError } from "@/lib/api-error";
 import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
@@ -5,6 +6,7 @@ import {
   CommunityPanel,
   type CommunityOverview,
 } from "@/components/admin/CommunityPanel";
+import { buttonVariants } from "@/components/ui/button";
 
 export const dynamic = "force-dynamic";
 
@@ -41,7 +43,12 @@ export default async function ComunidadeAdminPage({
     <div className="space-y-6">
       <AdminPageHeader
         title="Comunidade SFL"
-        description="Lance os pontos do jogo de uma vez. Pagar em dia e votar nas notas continuam automáticos. O 1º ganha a mensalidade do mês seguinte."
+        description="Marque as tarefas do jogo. Os pontos de cada tarefa ficam na configuração. Pagar em dia e votar nas notas continuam automáticos."
+        actions={
+          <Link href="/admin/comunidade/tarefas" className={buttonVariants({ variant: "outline" })}>
+            Configurar tarefas
+          </Link>
+        }
       />
       {error || !data ? (
         <p className="text-sm text-destructive">{error ?? "Sem dados."}</p>

@@ -16,10 +16,12 @@ export const SCORE_KINDS = [
   "presence",
   "no_show",
   "council_bonus",
+  "task",
 ] as const;
 
 export type ScoreKind = (typeof SCORE_KINDS)[number];
 
+/** Pontualidade e presença desempata. Tarefa soma nos pontos e fica de fora. */
 export const TIE_BREAK_KINDS = new Set<ScoreKind>([
   "on_time",
   "late",
@@ -37,6 +39,7 @@ export const KIND_LABEL: Record<ScoreKind, string> = {
   presence: "Presença",
   no_show: "Falta sem avisar",
   council_bonus: "Bônus do conselho",
+  task: "Tarefa",
 };
 
 export type ScoreSettings = {
