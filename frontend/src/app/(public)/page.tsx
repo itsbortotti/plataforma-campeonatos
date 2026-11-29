@@ -23,8 +23,8 @@ import {
   YoutubeIcon,
 } from "@/components/icons/SocialIcons";
 import { HomeHeroLiveCarousel } from "@/components/home/HomeHeroLiveCarousel";
-import { SponsorsStrip } from "@/components/home/SponsorsStrip";
 import { HomeSpotlight } from "@/components/home/HomeSpotlight";
+import { SponsorsStrip } from "@/components/sponsors/SponsorsStrip";
 import { SiteNoticeBanner } from "@/components/SiteNoticeBanner";
 import { getCurrentSeason, getNextMatch, getStandings } from "@/lib/queries";
 import { cn } from "@/lib/utils";

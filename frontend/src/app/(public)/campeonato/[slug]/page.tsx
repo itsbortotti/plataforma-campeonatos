@@ -28,6 +28,7 @@ import { VenueLink } from "@/components/VenueLink";
 import { formatDate } from "@/lib/format-date";
 import { pageMetadata } from "@/lib/seo";
 import { CompetitionMenu } from "@/components/CompetitionMenu";
+import { SponsorsStrip } from "@/components/sponsors/SponsorsStrip";
 
 export async function generateMetadata({
   params,
@@ -45,26 +46,6 @@ export async function generateMetadata({
     path: `/campeonato/${slug}`,
   });
 }
-
-const sponsors = [
-  { name: "Sr. e Sra. Docinho", logo: "/patrocinadores/docinho.png", href: null },
-  { name: "L3M'S Utilitários", logo: "/patrocinadores/l3ms.jpeg", href: null },
-  {
-    name: "Altivon",
-    logo: "/patrocinadores/altivon.png",
-    href: "https://www.altivon.com.br",
-  },
-  {
-    name: "GarageFlow",
-    logo: "/patrocinadores/garageflow.png",
-    href: "https://garageflow.altivon.com.br",
-  },
-  {
-    name: "Operatta",
-    logo: "/patrocinadores/operatta.png",
-    href: "https://chatflow-web.onrender.com",
-  },
-] as const;
 
 export default async function CompetitionHomePage({
   params,
@@ -119,47 +100,7 @@ export default async function CompetitionHomePage({
           <div className="absolute inset-0 bg-gradient-to-b from-background/50 via-background/30 to-background/90" />
         </div>
 
-        {/* Patrocinadores */}
-        <div className="absolute top-3 right-4 sm:left-1/2 sm:-translate-x-1/2 sm:right-auto w-auto sm:w-full sm:max-w-5xl sm:px-4 z-20">
-          <div className="flex items-center gap-3 sm:gap-4 sm:pl-[142px]">
-            <span className="hidden sm:inline text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
-              Oferecimento
-            </span>
-            {sponsors.map((s) => {
-              const img = (
-                <Image
-                  src={s.logo}
-                  alt={s.name}
-                  width={48}
-                  height={48}
-                  className="object-contain h-8 w-auto rounded"
-                  title={s.name}
-                />
-              );
-              if (!s.href) {
-                return (
-                  <span key={s.name} className="inline-flex">
-                    {img}
-                  </span>
-                );
-              }
-              return (
-                <a
-                  key={s.name}
-                  href={s.href}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label={s.name}
-                  className="inline-flex"
-                >
-                  {img}
-                </a>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="relative z-10 mx-auto max-w-5xl px-4 pt-14 pb-14">
+        <div className="relative z-10 mx-auto max-w-5xl px-4 pt-8 pb-14">
           {/* Penalty shootout (priority), live match, or next match */}
           {(() => {
             const heroRound = shootout
@@ -279,6 +220,8 @@ export default async function CompetitionHomePage({
           )}
         </div>
       </section>
+
+      <SponsorsStrip />
 
       {/* Conteúdo */}
       <div className="mx-auto max-w-5xl px-4 py-10 space-y-6">

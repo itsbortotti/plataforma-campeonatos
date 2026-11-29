@@ -207,7 +207,8 @@ model SystemSettings {
   supportEmail    String?  @map("support_email")
   footerText      String?  @map("footer_text")
   masterLabel     String   @default("Master") @map("master_label")
-  /// [{ id, name, imageUrl, linkUrl }]
+  /// [{ id, name, imageUrl, linkUrl, cardBackground? }]
+  /// cardBackground ausente lê como "light" (ou "dark" nos padrões de logo clara).
   sponsorsJson    Json?    @map("sponsors_json")
   updatedAt       DateTime @updatedAt @map("updated_at")
 

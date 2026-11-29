@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { SystemLogo } from "@/components/SystemLogo";
+import { SponsorsStrip } from "@/components/sponsors/SponsorsStrip";
 import { useBrand } from "@/components/BrandProvider";
 import { SOCIAL } from "@/lib/social";
 import {
@@ -148,6 +149,10 @@ export function Footer() {
             </div>
           </div>
         </div>
+      </div>
+
+      <div className="relative border-t border-white/10">
+        <SponsorsStrip variant="bar" />
       </div>
 
       <div className="relative border-t border-white/10">

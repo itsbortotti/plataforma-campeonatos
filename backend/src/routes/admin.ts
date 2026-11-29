@@ -56,6 +56,7 @@ import {
   getSystemSettings,
   updateSystemSettings,
 } from "../services/system-settings.js";
+import { sanitizeSponsorImage, sanitizeSponsorLink } from "../services/sponsor-brand.js";
 import {
   paginatedResult,
   parsePagination,
@@ -1614,8 +1615,28 @@ export async function adminRoutes(app: FastifyInstance) {
             z.object({
               id: z.string().min(1).max(80),
               name: z.string().min(1).max(80),
-              imageUrl: z.string().min(1).max(500),
-              linkUrl: z.string().max(500).nullable(),
+              imageUrl: z
+                .string()
+                .min(1)
+                .max(500)
+                .refine((value) => sanitizeSponsorImage(value) != null, {
+                  message: "Imagem do patrocinador deve ser um caminho do site ou http(s)",
+                }),
+              linkUrl: z
+                .string()
+                .max(500)
+                .nullable()
+                .superRefine((value, ctx) => {
+                  if (value == null || value.trim() === "") return;
+                  if (!sanitizeSponsorLink(value)) {
+                    ctx.addIssue({
+                      code: z.ZodIssueCode.custom,
+                      message:
+                        "Link do patrocinador deve usar http:// ou https://",
+                    });
+                  }
+                }),
+              cardBackground: z.enum(["light", "dark"]).optional(),
             }),
           )
           .max(24)
