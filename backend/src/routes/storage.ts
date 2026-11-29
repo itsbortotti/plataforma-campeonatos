@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import type { MultipartFile } from "@fastify/multipart";
 import { requireAdmin, requireUser, type AuthUser } from "../core/auth.js";
+import { enforceAdminCapability } from "../services/admin-access.js";
 import { config } from "../core/config.js";
 import { prisma } from "../core/prisma.js";
 import {
@@ -141,6 +142,7 @@ export async function storageRoutes(app: FastifyInstance) {
   app.post("/api/storage/player-photos/:playerId", async (request, reply) => {
     const admin = await requireAdmin(request, reply);
     if (!admin) return;
+    if (!(await enforceAdminCapability(admin, request, reply))) return;
     const playerId = (request.params as { playerId: string }).playerId;
     const file = await request.file();
     if (!file) return reply.code(400).send({ error: "Arquivo ausente" });
@@ -156,6 +158,7 @@ export async function storageRoutes(app: FastifyInstance) {
   app.post("/api/storage/system-logo", async (request, reply) => {
     const admin = await requireAdmin(request, reply);
     if (!admin) return;
+    if (!(await enforceAdminCapability(admin, request, reply))) return;
     const file = await request.file();
     if (!file) return reply.code(400).send({ error: "Arquivo ausente" });
 

@@ -12,6 +12,8 @@ import {
 import { buildPlayerProfile } from "../services/player-profile.js";
 import { getPublishedAwards } from "../services/voting.js";
 import { computePlayerStats, computeStandings } from "../services/standings.js";
+import { getSeasonDiscipline } from "../services/discipline.js";
+import { listActiveNotices } from "../services/notices.js";
 import { getSystemSettings } from "../services/system-settings.js";
 
 const teamInclude = { homeTeam: true, awayTeam: true } as const;
@@ -237,7 +239,7 @@ export async function publicRoutes(app: FastifyInstance) {
   app.get("/api/seasons/:seasonId/rosters", async (request) => {
     const { seasonId } = z.object({ seasonId: z.string().uuid() }).parse(request.params);
     const rosters = await prisma.seasonRoster.findMany({
-      where: { seasonId },
+      where: { seasonId, player: { isActive: true, registrationStatus: "approved" } },
       include: { player: true, team: true },
       orderBy: { number: "asc" },
     });
@@ -400,7 +402,9 @@ export async function publicRoutes(app: FastifyInstance) {
   app.get("/api/players/:id", async (request, reply) => {
     const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
     const player = await prisma.player.findUnique({ where: { id } });
-    if (!player) return reply.code(404).send({ error: "Jogador não encontrado" });
+    if (!player || !player.isActive || player.registrationStatus !== "approved") {
+      return reply.code(404).send({ error: "Jogador não encontrado" });
+    }
 
     const matchInclude = {
       include: {
@@ -527,11 +531,38 @@ export async function publicRoutes(app: FastifyInstance) {
       .object({ active: z.enum(["true", "false"]).optional() })
       .parse(request.query);
     const players = await prisma.player.findMany({
-      where: q.active === "false" ? undefined : { isActive: true },
+      where:
+        q.active === "false"
+          ? { registrationStatus: "approved" }
+          : { isActive: true, registrationStatus: "approved" },
       orderBy: { nickname: "asc" },
     });
     return players.map(mapPlayer);
   });
+
+  app.get("/api/seasons/:seasonId/discipline-public", async (request, reply) => {
+    const { seasonId } = z.object({ seasonId: z.string().uuid() }).parse(request.params);
+    const board = await getSeasonDiscipline(seasonId);
+    if (!board) return reply.code(404).send({ error: "Temporada não encontrada" });
+    return {
+      yellowCardLimit: board.yellowCardLimit,
+      rows: board.rows
+        .filter((row) => row.player)
+        .map((row) => ({
+          playerId: row.playerId,
+          nickname: row.player?.nickname ?? "",
+          name: row.player?.name ?? "",
+          teamName: row.team?.shortName ?? row.team?.name ?? null,
+          yellowCards: row.yellowCards,
+          redCards: row.redCards,
+          suspended: row.gamesRemaining > 0,
+          gamesRemaining: row.gamesRemaining,
+        }))
+        .sort((a, b) => Number(b.suspended) - Number(a.suspended) || b.yellowCards - a.yellowCards || a.nickname.localeCompare(b.nickname, "pt-BR")),
+    };
+  });
+
+  app.get("/api/notices", async () => listActiveNotices());
 
   app.get("/api/settings", async () => getSystemSettings());
 }

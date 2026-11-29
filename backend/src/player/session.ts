@@ -35,9 +35,9 @@ export async function resolvePlayer(
     if (payload.typ !== "player" || !payload.sub) return null;
     const player = await prisma.player.findUnique({
       where: { id: payload.sub },
-      select: { id: true, isActive: true },
+      select: { id: true, isActive: true, registrationStatus: true },
     });
-    if (!player?.isActive) return null;
+    if (!player?.isActive || player.registrationStatus !== "approved") return null;
     return { id: player.id };
   } catch {
     return null;

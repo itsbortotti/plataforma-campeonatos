@@ -6,6 +6,7 @@ import type {
   Player,
   Team,
 } from "@prisma/client";
+import { maskCpf } from "../billing/domain.js";
 
 export function mapTeam(row: Team) {
   return {
@@ -37,6 +38,9 @@ export function mapPlayerAdmin(row: Player) {
     email: row.email,
     phone: row.phone,
     userId: row.userId,
+    feeType: row.feeType,
+    registrationStatus: row.registrationStatus,
+    cpfMasked: maskCpf(row.cpf),
   };
 }
 

@@ -15,12 +15,14 @@ export function HomeTopScorersList({
   initialStats,
   limit = 5,
 }: Props) {
-  const stats = useLivePlayerStats(seasonId, "goals", initialStats, limit);
+  const stats = useLivePlayerStats(seasonId, "goals", initialStats, limit).filter(
+    (stat) => stat.player && stat.goals > 0,
+  );
 
   return (
     <div className="space-y-1">
       {stats.map((stat, idx) => {
-        if (!stat.player || !stat.team) return null;
+        if (!stat.player) return null;
         const isFirst = idx === 0;
         return (
           <Link
@@ -40,14 +42,14 @@ export function HomeTopScorersList({
               </span>
               <div
                 className="w-0.5 h-5 rounded-full"
-                style={{ backgroundColor: stat.team.primaryColor }}
+                style={{ backgroundColor: stat.team?.primaryColor ?? "transparent" }}
               />
               <div>
                 <span className="font-bold text-sm">
                   {stat.player.nickname}
                 </span>
                 <span className="text-[10px] text-muted-foreground ml-1.5">
-                  {stat.team.shortName}
+                  {stat.team?.shortName ?? ""}
                 </span>
               </div>
             </div>

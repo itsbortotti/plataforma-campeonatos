@@ -3,18 +3,17 @@
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { cn } from "@/lib/utils";
+import { canAccess, type AccessProfile } from "@/lib/access";
 
-const TABS: { href: string; label: string; exact?: boolean }[] = [
+const TABS: { href: string; label: string; exact?: boolean; caps?: string[] }[] = [
   { href: "/admin", label: "Visão geral", exact: true },
-  { href: "/admin/partidas", label: "Partidas" },
-  { href: "/admin/jogadores", label: "Elenco" },
-  { href: "/admin/cartoes", label: "Cartões" },
-  { href: "/admin/mensalidades", label: "Mensalidades" },
-  { href: "/admin/comunidade", label: "Comunidade" },
+  { href: "/admin/partidas", label: "Partidas", caps: ["manage_fixtures", "run_live_match"] },
+  { href: "/admin/jogadores", label: "Elenco", caps: ["manage_players"] },
+  { href: "/admin/cartoes", label: "Cartões", caps: ["manage_cards"] },
 ];
 
 /** Abas do workspace da temporada em foco (padrão PlayHQ / MyCup). */
-export function SeasonWorkspaceNav() {
+export function SeasonWorkspaceNav({ access }: { access?: AccessProfile }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const season = searchParams.get("season");
@@ -25,9 +24,7 @@ export function SeasonWorkspaceNav() {
     pathname === "/admin" ||
     pathname === "/admin/partidas" ||
     pathname === "/admin/jogadores" ||
-    pathname === "/admin/cartoes" ||
-    pathname === "/admin/mensalidades" ||
-    pathname === "/admin/comunidade";
+    pathname === "/admin/cartoes";
 
   if (!show) return null;
 
@@ -36,7 +33,7 @@ export function SeasonWorkspaceNav() {
       aria-label="Workspace da temporada"
       className="flex gap-1 overflow-x-auto border-b border-border/40 -mb-px"
     >
-      {TABS.map((tab) => {
+      {TABS.filter((tab) => canAccess(access ?? { unrestricted: true, capabilities: [] }, tab.caps ?? null)).map((tab) => {
         const active = tab.exact
           ? pathname === tab.href
           : pathname === tab.href || pathname.startsWith(`${tab.href}/`);

@@ -35,6 +35,7 @@ function shortName(name: string): string {
 export function UserMenu() {
   const router = useRouter();
   const [me, setMe] = useState<Me | null | undefined>(undefined);
+  const [playerName, setPlayerName] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
 
@@ -43,6 +44,12 @@ export function UserMenu() {
       .then((r) => (r.ok ? r.json() : null))
       .then((data: Me | null) => setMe(data))
       .catch(() => setMe(null));
+    fetch(`${API_URL}/api/player/me`, { credentials: "include" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { nickname?: string; name?: string } | null) =>
+        setPlayerName(data?.nickname || data?.name || null),
+      )
+      .catch(() => setPlayerName(null));
   }, []);
 
   useEffect(() => {
@@ -87,6 +94,19 @@ export function UserMenu() {
     );
   }
 
+  if (!me && playerName) {
+    return (
+      <button
+        type="button"
+        onClick={() => go("/jogador")}
+        className="inline-flex max-w-[9.5rem] items-center gap-1.5 rounded-full bg-cta px-3 py-2 text-[11px] font-black uppercase tracking-wide text-cta-foreground"
+      >
+        <UserRound className="h-4 w-4 shrink-0" />
+        <span className="truncate">{playerName}</span>
+      </button>
+    );
+  }
+
   if (!me) {
     return (
       <div className="relative" ref={rootRef}>
@@ -116,6 +136,15 @@ export function UserMenu() {
             >
               <Shield className="h-4 w-4" />
               Acesso Master
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent"
+              onClick={() => go("/jogador")}
+            >
+              <UserRound className="h-4 w-4" />
+              Sou jogador
             </button>
             <button
               type="button"

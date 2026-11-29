@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { requireAdmin, type AuthUser } from "../core/auth.js";
+import { enforceAdminCapability } from "../services/admin-access.js";
 import {
   createStoreInterest,
   exportStoreInterestsCsv,
@@ -32,6 +33,7 @@ export async function storeRoutes(app: FastifyInstance) {
     if (!path.startsWith("/api/admin/store")) return;
     const user = await requireAdmin(request, reply);
     if (!user) return;
+    if (!(await enforceAdminCapability(user, request, reply))) return;
     (request as { adminUser?: AuthUser }).adminUser = user;
   });
 

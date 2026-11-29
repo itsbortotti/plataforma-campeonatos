@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils";
 import { ArrowLeft, Radio } from "lucide-react";
 import { formatMatchWhen } from "@/lib/format-date";
 import { MarksEditor } from "@/components/community/MarksEditor";
+import { apiGet } from "@/lib/api-server";
 
 export default async function CaptainMatchPage({
   params,
@@ -51,7 +52,7 @@ export default async function CaptainMatchPage({
   const opponentTeamId =
     match.homeTeamId === captain.teamId ? match.awayTeamId : match.homeTeamId;
 
-  const [roster, lineup, opponentLineup, highlights, events] = await Promise.all([
+  const [roster, lineup, opponentLineup, highlights, events, absences, me] = await Promise.all([
     getRosterForLineup(null, match.seasonId, captain.teamId),
     getMatchLineups(null, id, captain.teamId),
     isFinished
@@ -59,7 +60,22 @@ export default async function CaptainMatchPage({
       : Promise.resolve(null),
     isFinished ? getMatchHighlights(null, id) : Promise.resolve([]),
     isFinished ? getMatchEvents(null, id) : Promise.resolve([]),
+    apiGet<{
+      suspended: Array<{
+        playerId: string;
+        nickname: string;
+        reason: "yellow_accumulation" | "red_card" | "manual";
+        gamesRemaining: number;
+        detail: string | null;
+      }>;
+      attention: Array<{ playerId: string; nickname: string; yellowCards: number; yellowLimit: number }>;
+    }>(`/api/captain/matches/${id}/absences`).catch(() => ({ suspended: [], attention: [] })),
+    apiGet<{ access?: { unrestricted: boolean; capabilities: string[] } }>("/api/auth/me").catch(() => null),
   ]);
+  const canEditLineup =
+    !me?.access || me.access.unrestricted || me.access.capabilities.includes("team_lineup");
+  const canHighlights =
+    !me?.access || me.access.unrestricted || me.access.capabilities.includes("team_highlights");
 
   // Destaques que ESTE capitão deu (próprios slots + respect)
   const givenByMe = highlights.filter(
@@ -132,6 +148,34 @@ export default async function CaptainMatchPage({
         )}
       </div>
 
+      {absences.suspended.length > 0 || absences.attention.length > 0 ? (
+        <section className="rounded-lg border border-orange-500/40 bg-orange-500/10 p-4 space-y-2">
+          <h2 className="text-sm font-semibold">Desfalques do próximo jogo</h2>
+          {absences.suspended.length > 0 ? (
+            <ul className="text-sm space-y-1">
+              {absences.suspended.map((player) => (
+                <li key={player.playerId}>
+                  <span className="font-semibold">{player.nickname}</span>
+                  <span className="text-muted-foreground"> · suspenso</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {absences.attention.length > 0 ? (
+            <ul className="text-sm space-y-1">
+              {absences.attention.map((player) => (
+                <li key={player.playerId}>
+                  <span className="font-semibold">{player.nickname}</span>
+                  <span className="text-muted-foreground">
+                    {" "}· {player.yellowCards} de {player.yellowLimit} amarelos
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </section>
+      ) : null}
+
       {isEditable ? (
         <p className="text-sm text-muted-foreground">
           Monte os 11 titulares, o banco e a formação. Salve para deixar a
@@ -174,13 +218,23 @@ export default async function CaptainMatchPage({
                   : match.awayFormation
               }
               matchId={match.id}
-              readOnly={!isEditable}
+              readOnly={!isEditable || !canEditLineup}
               hideTeamHeader
+              suspensions={Object.fromEntries(
+                absences.suspended.map((player) => [
+                  player.playerId,
+                  {
+                    reason: player.reason,
+                    gamesRemaining: player.gamesRemaining,
+                    detail: player.detail,
+                  },
+                ]),
+              )}
             />
           )}
         </div>
 
-        {isFinished && lineup && lineup.length > 0 && (
+        {canHighlights && isFinished && lineup && lineup.length > 0 && (
           <div className="rounded-lg border border-border/40 p-4">
             <CaptainHighlightsClient
               matchId={match.id}

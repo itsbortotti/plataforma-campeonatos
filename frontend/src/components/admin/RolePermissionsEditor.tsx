@@ -69,7 +69,10 @@ export function RolePermissionsEditor({
     return catalog.some((c) => Boolean(a[c.id]) !== Boolean(b[c.id]));
   }, [initial, draft, selected, catalog]);
 
+  const ownerLocked = selected === "owner";
+
   function toggle(capability: string) {
+    if (ownerLocked) return;
     setDraft((prev) => ({
       ...prev,
       [selected]: {
@@ -92,10 +95,10 @@ export function RolePermissionsEditor({
   }
 
   const saveButton = (
-    <Button
+      <Button
       size="sm"
       onClick={handleSave}
-      disabled={!dirty || pending}
+      disabled={!dirty || pending || ownerLocked}
       className="gap-1"
     >
       <Save className="h-3.5 w-3.5" />
@@ -108,6 +111,7 @@ export function RolePermissionsEditor({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground">
           Escolha o perfil e marque o que cada um pode fazer no painel.
+          {ownerLocked ? " O dono sempre tem acesso total." : ""}
         </p>
         {saveButton}
       </div>

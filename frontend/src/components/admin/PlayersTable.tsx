@@ -640,6 +640,9 @@ export function PlayersTable({
                     </span>
                     <span className="flex items-center gap-1.5">
                       {player.nickname}
+                      <Badge variant="outline" className="text-[9px]">
+                        {player.feeType === "avulso" ? "Avulso" : "Mensalista"}
+                      </Badge>
                       {!player.isActive && (
                         <Badge
                           variant="outline"

@@ -4,6 +4,7 @@ import {
   getSeasons,
   getCompetitions,
 } from "@/lib/queries";
+import { apiGet } from "@/lib/api-server";
 import { AdminHome } from "@/components/admin/AdminHome";
 
 export default async function AdminIndexPage({
@@ -20,6 +21,12 @@ export default async function AdminIndexPage({
   const season =
     seasons.find((s) => s.id === seasonParam) ?? currentSeason ?? null;
   const matches = season ? await getMatches(null, season.id) : [];
+  let pendingCount = 0;
+  try {
+    pendingCount = (await apiGet<{ count: number }>("/api/admin/registrations")).count;
+  } catch {
+    pendingCount = 0;
+  }
 
   const liveMatches = matches.filter(
     (m) => m.status === "live" || m.status === "halftime",
@@ -54,6 +61,7 @@ export default async function AdminIndexPage({
       upcomingMatches={upcomingMatches}
       matchStats={matchStats}
       seasonQuery={seasonParam ?? ""}
+      pendingCount={pendingCount}
     />
   );
 }

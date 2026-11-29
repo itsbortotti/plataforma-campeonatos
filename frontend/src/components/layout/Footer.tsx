@@ -91,6 +91,14 @@ export function Footer() {
                 </li>
                 <li>
                   <Link
+                    href="/jogador"
+                    className="hover:text-white transition-colors"
+                  >
+                    Sou jogador
+                  </Link>
+                </li>
+                <li>
+                  <Link
                     href="/master/login"
                     className="hover:text-white transition-colors"
                   >

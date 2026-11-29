@@ -10,6 +10,10 @@ import {
 } from "../core/auth.js";
 import { getCaptainInfo } from "../services/captain.js";
 import { listMembershipsForUser } from "../services/memberships.js";
+import {
+  CAPABILITY_CATALOG,
+} from "../services/role-permissions.js";
+import { enabledCapabilitiesForRoles, userIsUnrestricted } from "../services/admin-access.js";
 import { config } from "../core/config.js";
 import { loginRateLimitKey } from "../services/login-rate-limit.js";
 
@@ -102,15 +106,25 @@ export async function authRoutes(app: FastifyInstance) {
   app.get("/api/auth/me", async (request, reply) => {
     const user = await resolveUser(request);
     if (!user) return reply.code(401).send({ error: "Não autenticado" });
-    const [captain, player, memberships] = await Promise.all([
+    const [captain, player, memberships, unrestricted] = await Promise.all([
       getCaptainInfo(user.id),
       prisma.player.findFirst({
         where: { userId: user.id },
         select: { id: true, nickname: true, photoUrl: true, name: true },
       }),
       listMembershipsForUser(user.id),
+      userIsUnrestricted(user),
     ]);
-    return { user, captain, player, memberships };
+    const enabled = unrestricted
+      ? CAPABILITY_CATALOG.map((item) => item.id)
+      : [...(await enabledCapabilitiesForRoles(memberships.map((item) => item.role)))];
+    return {
+      user,
+      captain,
+      player,
+      memberships,
+      access: { unrestricted, capabilities: enabled },
+    };
   });
 
   app.patch("/api/auth/me", async (request, reply) => {

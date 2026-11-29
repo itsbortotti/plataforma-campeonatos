@@ -11,6 +11,7 @@ import {
 } from "@/lib/queries";
 import type { Position } from "@/types";
 import { pageMetadata } from "@/lib/seo";
+import { CompetitionMenu } from "@/components/CompetitionMenu";
 
 export async function generateMetadata({
   params,
@@ -59,6 +60,7 @@ export default async function CompetitionElencosPage({
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-6 sm:py-10 space-y-4 sm:space-y-8">
+      <CompetitionMenu slug={slug} current="elencos" />
       <div>
         <h1 className="text-2xl sm:text-3xl font-black tracking-tight">Elencos</h1>
         <p className="text-xs sm:text-sm text-muted-foreground mt-0.5 sm:mt-1">

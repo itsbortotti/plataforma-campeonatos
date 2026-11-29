@@ -24,6 +24,9 @@ import {
 } from "@/components/icons/SocialIcons";
 import { HomeHeroLiveCarousel } from "@/components/home/HomeHeroLiveCarousel";
 import { SponsorsStrip } from "@/components/home/SponsorsStrip";
+import { HomeSpotlight } from "@/components/home/HomeSpotlight";
+import { SiteNoticeBanner } from "@/components/SiteNoticeBanner";
+import { getCurrentSeason, getNextMatch, getStandings } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 import { pageMetadata } from "@/lib/seo";
 
@@ -58,12 +61,21 @@ export default async function HomePage() {
       .catch(() => DEFAULT_BRAND),
   ]);
 
+  const season = await getCurrentSeason().catch(() => null);
+  const [nextMatch, standings] = season
+    ? await Promise.all([
+        getNextMatch(null, season.id).catch(() => null),
+        getStandings(null, season.id).catch(() => []),
+      ])
+    : [null, [] as Awaited<ReturnType<typeof getStandings>>];
+
   const featured = FEATURED_VIDEOS[0];
   const moreVideos = FEATURED_VIDEOS.slice(1);
   const hasBoard = liveMatches.length > 0;
 
   return (
     <div className="bg-background">
+      <SiteNoticeBanner />
       {/* Estilo GE: faixa de placares + hero da partida em destaque */}
       {hasBoard ? (
         <HomeHeroLiveCarousel initial={liveMatches} />
@@ -119,6 +131,12 @@ export default async function HomePage() {
           </div>
         </section>
       )}
+
+      <HomeSpotlight
+        match={nextMatch}
+        standings={standings}
+        competitionSlug={season?.competitionSlug ?? null}
+      />
 
       <SponsorsStrip />
 

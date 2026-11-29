@@ -22,7 +22,9 @@ export function PlayerStatsList({
   limit = 100,
   seasonLabel,
 }: Props) {
-  const stats = useLivePlayerStats(seasonId, type, initialStats, limit);
+  const stats = useLivePlayerStats(seasonId, type, initialStats, limit).filter(
+    (stat) => stat.player && (type === "goals" ? stat.goals > 0 : stat.assists > 0),
+  );
 
   if (stats.length === 0) {
     return (
@@ -37,7 +39,7 @@ export function PlayerStatsList({
   return (
     <div className="space-y-1 sm:space-y-2">
       {stats.map((stat, idx) => {
-        if (!stat.player || !stat.team) return null;
+        if (!stat.player) return null;
         return (
           <Link
             key={stat.playerId}
@@ -50,7 +52,7 @@ export function PlayerStatsList({
               </span>
               <div
                 className="h-5 w-1 shrink-0 rounded-full"
-                style={{ backgroundColor: stat.team.primaryColor }}
+                style={{ backgroundColor: stat.team?.primaryColor ?? "transparent" }}
               />
               <div className="min-w-0">
                 <p className="truncate text-sm font-semibold">

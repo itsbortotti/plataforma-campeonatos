@@ -98,6 +98,17 @@ enum PlayerPosition {
   ATA
 }
 
+enum PlayerRegistrationStatus {
+  pending
+  approved
+  rejected
+}
+
+enum PlayerFeeType {
+  mensalista
+  avulso
+}
+
 enum StoreProductKind {
   jersey
   jacket
@@ -126,6 +137,7 @@ model User {
   communityReferralsReviewed CommunityReferral[] @relation("CommunityReferralReviewer")
   communityMonthsClosed    CommunityMonthClose[]
   playerAccessLinks        PlayerAccessLink[]
+  siteNoticesCreated       SiteNotice[]
 
   @@index([displayName])
   @@map("users")
@@ -265,9 +277,17 @@ model Player {
   nickname  String
   position  PlayerPosition
   photoUrl  String?        @map("photo_url")
-  email     String?
+  email     String?        @unique
   /// Celular BR em E.164 (+55DD9XXXXXXXX). Nulo só em cadastros antigos.
   phone     String?        @unique
+  /// CPF só com dígitos. Não entra na API pública.
+  cpf       String?        @unique
+  /// Hash da senha do portal (os dígitos do celular, com DDD). Nunca o texto.
+  passwordHash String?     @map("password_hash")
+  registrationStatus PlayerRegistrationStatus @default(approved) @map("registration_status")
+  feeType   PlayerFeeType  @default(mensalista) @map("fee_type")
+  failedLoginAttempts Int  @default(0) @map("failed_login_attempts")
+  lockedUntil DateTime?    @map("locked_until")
   isActive  Boolean        @default(true) @map("is_active")
   userId    String?        @map("user_id") @db.Uuid
   createdAt DateTime       @default(now()) @map("created_at")
@@ -299,6 +319,7 @@ model Player {
   @@index([email])
   @@index([nickname])
   @@index([name])
+  @@index([registrationStatus])
   @@map("players")
 }
 
@@ -1024,4 +1045,20 @@ model StoreOrder {
 
   @@index([playerId, createdAt])
   @@map("store_orders")
+}
+
+/// Faixa de aviso na home e no portal do jogador.
+model SiteNotice {
+  id          String    @id @default(uuid()) @db.Uuid
+  title       String
+  body        String
+  expiresAt   DateTime  @map("expires_at")
+  active      Boolean   @default(true)
+  createdAt   DateTime  @default(now()) @map("created_at")
+  createdById String?   @map("created_by_id") @db.Uuid
+
+  createdBy User? @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([active, expiresAt])
+  @@map("site_notices")
 }

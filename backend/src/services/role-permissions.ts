@@ -148,7 +148,7 @@ export async function listRolePermissions() {
   }
   for (const row of rows) {
     if (!byRole[row.role]) byRole[row.role] = {};
-    byRole[row.role][row.capability] = row.enabled;
+    byRole[row.role][row.capability] = row.role === "owner" ? true : row.enabled;
   }
   return {
     catalog: CAPABILITY_CATALOG,
@@ -162,6 +162,9 @@ export async function setRolePermissions(
   capabilities: Record<string, boolean>,
 ) {
   await ensureRolePermissionDefaults();
+  if (role === "owner") {
+    capabilities = Object.fromEntries(CAPABILITY_CATALOG.map((cap) => [cap.id, true]));
+  }
   const known = new Set(CAPABILITY_CATALOG.map((c) => c.id));
   for (const [capability, enabled] of Object.entries(capabilities)) {
     if (!known.has(capability)) continue;
@@ -178,6 +181,7 @@ export async function roleHasCapability(
   role: MembershipRole,
   capability: string,
 ): Promise<boolean> {
+  if (role === "owner") return true;
   await ensureRolePermissionDefaults();
   const row = await prisma.rolePermission.findUnique({
     where: { role_capability: { role, capability } },

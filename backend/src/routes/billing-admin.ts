@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { requireAdmin, type AuthUser } from "../core/auth.js";
+import { enforceAdminCapability } from "../services/admin-access.js";
 import { AsaasApiError } from "../billing/asaas-client.js";
 import { currentMonthKey, isMonthKey } from "../billing/domain.js";
 import {
@@ -51,6 +52,7 @@ export async function billingAdminRoutes(app: FastifyInstance) {
     if (!request.url.startsWith("/api/admin/billing")) return;
     const user = await requireAdmin(request, reply);
     if (!user) return reply;
+    if (!(await enforceAdminCapability(user, request, reply))) return reply;
     (request as { adminUser?: AuthUser }).adminUser = user;
   });
 

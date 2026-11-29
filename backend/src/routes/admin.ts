@@ -13,6 +13,7 @@ import {
   type Prisma,
 } from "@prisma/client";
 import { requireAdmin } from "../core/auth.js";
+import { enforceAdminCapability } from "../services/admin-access.js";
 import { prisma } from "../core/prisma.js";
 import { writeAudit } from "../services/audit.js";
 import { formatZodError, isZodError } from "../core/zod-errors.js";
@@ -23,6 +24,15 @@ import {
   requirePlayerName,
   requirePlayerPhone,
 } from "../services/player-contact.js";
+import {
+  approveRegistration,
+  hashPortalPassword,
+  listPendingRegistrations,
+  rejectRegistration,
+} from "../player/accounts.js";
+import { PlayerPortalError } from "../player/portal.js";
+import { archiveNotice, createNotice, listNoticesForAdmin } from "../services/notices.js";
+import { NoticeError } from "../services/notices.js";
 import { mapMatch, mapPlayerAdmin, mapTeam } from "../services/mappers.js";
 import { liveBus } from "../services/live-bus.js";
 import {
@@ -59,6 +69,7 @@ export async function adminRoutes(app: FastifyInstance) {
     if (!request.url.startsWith("/api/admin")) return;
     const user = await requireAdmin(request, reply);
     if (!user) return;
+    if (!(await enforceAdminCapability(user, request, reply))) return;
     (request as unknown as { adminUser?: typeof user }).adminUser = user;
   });
 
@@ -253,6 +264,75 @@ export async function adminRoutes(app: FastifyInstance) {
     });
   });
 
+  app.get("/api/admin/registrations", async (_request, reply) => {
+    try {
+      return await listPendingRegistrations();
+    } catch (error) {
+      if (error instanceof PlayerPortalError) return reply.code(error.statusCode).send({ error: error.message });
+      throw error;
+    }
+  });
+
+  app.post("/api/admin/registrations/:id/approve", async (request, reply) => {
+    const admin = (request as unknown as { adminUser: { id: string; email: string } }).adminUser;
+    try {
+      const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+      const body = z
+        .object({
+          teamId: z.string().uuid(),
+          feeType: z.enum(["mensalista", "avulso"]),
+        })
+        .parse(request.body);
+      return await approveRegistration(admin, id, body);
+    } catch (error) {
+      if (error instanceof PlayerPortalError) return reply.code(error.statusCode).send({ error: error.message });
+      if (isZodError(error)) return reply.code(400).send({ error: "Escolha o time e o tipo." });
+      throw error;
+    }
+  });
+
+  app.post("/api/admin/registrations/:id/reject", async (request, reply) => {
+    const admin = (request as unknown as { adminUser: { id: string; email: string } }).adminUser;
+    try {
+      const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+      return await rejectRegistration(admin, id);
+    } catch (error) {
+      if (error instanceof PlayerPortalError) return reply.code(error.statusCode).send({ error: error.message });
+      throw error;
+    }
+  });
+
+  app.get("/api/admin/notices", async () => listNoticesForAdmin());
+
+  app.post("/api/admin/notices", async (request, reply) => {
+    const admin = (request as unknown as { adminUser: { id: string; email: string } }).adminUser;
+    try {
+      const body = z
+        .object({
+          title: z.string().min(3).max(120),
+          body: z.string().min(3).max(500),
+          expiresAt: z.string().min(8),
+        })
+        .parse(request.body);
+      return await createNotice(admin, body);
+    } catch (error) {
+      if (error instanceof NoticeError) return reply.code(error.statusCode).send({ error: error.message });
+      if (isZodError(error)) return reply.code(400).send({ error: "Confira título, texto e validade." });
+      throw error;
+    }
+  });
+
+  app.delete("/api/admin/notices/:id", async (request, reply) => {
+    const admin = (request as unknown as { adminUser: { id: string; email: string } }).adminUser;
+    try {
+      const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+      return await archiveNotice(admin, id);
+    } catch (error) {
+      if (error instanceof NoticeError) return reply.code(error.statusCode).send({ error: error.message });
+      throw error;
+    }
+  });
+
   app.get("/api/admin/players", async (request) => {
     const raw = z
       .object({ all: z.enum(["1", "true"]).optional() })
@@ -309,6 +389,7 @@ export async function adminRoutes(app: FastifyInstance) {
         email: z.string().email().nullable().optional(),
         phone: z.string().max(20).optional(),
         isActive: z.boolean().optional(),
+        feeType: z.enum(["mensalista", "avulso"]).optional(),
         linkByEmail: z.boolean().optional(),
       })
       .parse(request.body);
@@ -331,6 +412,9 @@ export async function adminRoutes(app: FastifyInstance) {
         photoUrl: body.photoUrl ?? null,
         email: body.email?.toLowerCase() ?? null,
         phone,
+        passwordHash: await hashPortalPassword(phone),
+        feeType: body.feeType ?? "mensalista",
+        registrationStatus: "approved",
         isActive: body.isActive ?? true,
         userId,
       },
@@ -352,6 +436,15 @@ export async function adminRoutes(app: FastifyInstance) {
       if (isZodError(error)) {
         return reply.code(400).send({ error: formatZodError(error) });
       }
+      if (error && typeof error === "object" && "code" in error && error.code === "P2002") {
+        const target = String((error as { meta?: { target?: unknown } }).meta?.target ?? "");
+        const message = target.includes("email")
+          ? "Este e-mail já está cadastrado."
+          : target.includes("phone")
+            ? "Este celular já está cadastrado."
+            : "Estes dados já estão cadastrados.";
+        return reply.code(409).send({ error: message });
+      }
       throw error;
     }
   });
@@ -369,6 +462,7 @@ export async function adminRoutes(app: FastifyInstance) {
         email: z.string().email().nullable().optional(),
         phone: z.string().max(20).optional(),
         isActive: z.boolean().optional(),
+        feeType: z.enum(["mensalista", "avulso"]).optional(),
         linkByEmail: z.boolean().optional(),
         userId: z.string().uuid().nullable().optional(),
       })
@@ -391,6 +485,8 @@ export async function adminRoutes(app: FastifyInstance) {
         photoUrl: body.photoUrl,
         email: body.email === undefined ? undefined : body.email?.toLowerCase() ?? null,
         phone: patchPlayerPhone(body.phone),
+        passwordHash: body.phone === undefined ? undefined : await hashPortalPassword(requirePlayerPhone(body.phone)),
+        feeType: body.feeType,
         isActive: body.isActive,
         userId: userId === undefined ? undefined : userId,
       },
@@ -411,6 +507,15 @@ export async function adminRoutes(app: FastifyInstance) {
       }
       if (isZodError(error)) {
         return reply.code(400).send({ error: formatZodError(error) });
+      }
+      if (error && typeof error === "object" && "code" in error && error.code === "P2002") {
+        const target = String((error as { meta?: { target?: unknown } }).meta?.target ?? "");
+        const message = target.includes("email")
+          ? "Este e-mail já está cadastrado."
+          : target.includes("phone")
+            ? "Este celular já está cadastrado."
+            : "Estes dados já estão cadastrados.";
+        return reply.code(409).send({ error: message });
       }
       throw error;
     }
