@@ -24,6 +24,8 @@ import {
   occurredAtForMonth,
   prepareMatchTaskMarks,
   prepareMonthTask,
+  taskReferenceKey,
+  taskSaveAction,
   withTaskRules,
   type CatalogPatch,
   type TaskCatalogItem,
@@ -783,18 +785,40 @@ async function applyTaskMark(
   const row = await tx.communityScoreEntry.findUnique({
     where: { kind_referenceKey: { kind, referenceKey: input.referenceKey } },
   });
-  if (!input.active) {
-    if (!row || row.reversedAt) return;
-    await tx.communityScoreEntry.update({
-      where: { id: row.id },
-      data: {
-        reversedAt: new Date(),
-        reversedById: input.actorId,
-        referenceKey: `${input.referenceKey}:rev:${row.id}`,
-      },
-    });
+  const siblings = input.match
+    ? await tx.communityScoreEntry.findMany({
+        where: {
+          playerId: input.playerId,
+          taskId: input.taskId,
+          matchId: input.match.id,
+          kind,
+          reversedAt: null,
+        },
+      })
+    : [];
+  const action = taskSaveAction({
+    active: input.active,
+    canonicalLive: Boolean(row && !row.reversedAt),
+    otherLive: siblings.filter((entry) => entry.referenceKey !== input.referenceKey).length,
+  });
+  if (action === "reverse") {
+    const targets = new Map<string, { id: string; referenceKey: string | null }>();
+    if (row && !row.reversedAt) targets.set(row.id, row);
+    for (const entry of siblings) targets.set(entry.id, entry);
+    for (const target of targets.values()) {
+      const key = target.referenceKey ?? input.referenceKey;
+      await tx.communityScoreEntry.update({
+        where: { id: target.id },
+        data: {
+          reversedAt: new Date(),
+          reversedById: input.actorId,
+          referenceKey: `${key}:rev:${target.id}`,
+        },
+      });
+    }
     return;
   }
+  if (action === "keep") return;
   const data = {
     points: input.points,
     note: input.note,
@@ -804,22 +828,29 @@ async function applyTaskMark(
     reversedAt: null,
     reversedById: null,
   };
-  if (!row) {
-    await tx.communityScoreEntry.create({
-      data: {
-        playerId: input.playerId,
-        kind,
-        matchId: input.match?.id ?? null,
-        referenceKey: input.referenceKey,
-        automatic: false,
-        ...data,
-      },
+  if (action === "update" && row) {
+    await tx.communityScoreEntry.update({
+      where: { id: row.id },
+      data,
     });
     return;
   }
-  await tx.communityScoreEntry.update({
-    where: { id: row.id },
-    data,
+  if (row) {
+    await tx.communityScoreEntry.update({
+      where: { id: row.id },
+      data,
+    });
+    return;
+  }
+  await tx.communityScoreEntry.create({
+    data: {
+      playerId: input.playerId,
+      kind,
+      matchId: input.match?.id ?? null,
+      referenceKey: input.referenceKey,
+      automatic: false,
+      ...data,
+    },
   });
 }
 
@@ -1061,16 +1092,32 @@ export async function approveReferral(
   const points = guest?.points ?? settings.referralPoints;
   const now = new Date();
   await assertMonthOpen(now);
-  const granted = await grantAutomatic({
-    playerId: referral.referrerPlayerId,
-    kind: guest ? "task" : "referral",
-    points,
-    taskId: guest?.id ?? null,
-    referenceKey: `referral:${referral.id}`,
-    matchId: playedMatchId,
-    occurredAt: now,
-    note: `Indicou ${player.name}`,
-  });
+  const alreadyOnMatch = guest
+    ? await prisma.communityScoreEntry.findFirst({
+        where: {
+          playerId: referral.referrerPlayerId,
+          taskId: guest.id,
+          matchId: playedMatchId,
+          kind: "task",
+          reversedAt: null,
+        },
+        select: { id: true },
+      })
+    : null;
+  const granted = alreadyOnMatch
+    ? "exists"
+    : await grantAutomatic({
+        playerId: referral.referrerPlayerId,
+        kind: guest ? "task" : "referral",
+        points,
+        taskId: guest?.id ?? null,
+        referenceKey: guest
+          ? taskReferenceKey(guest.code, playedMatchId, referral.referrerPlayerId)
+          : `referral:${referral.id}`,
+        matchId: playedMatchId,
+        occurredAt: now,
+        note: `Indicou ${player.name}`,
+      });
   if (granted === "skipped") {
     throw new CommunityError(409, "Esse mês da Comunidade SFL já foi fechado.");
   }

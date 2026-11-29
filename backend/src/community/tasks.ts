@@ -186,6 +186,21 @@ export function taskReferenceKey(code: string, matchId: string, playerId: string
   return `task:${code}:${matchId}:${playerId}`;
 }
 
+/**
+ * O save do jogo não pode criar outra linha se a unificação deixou a marca
+ * com a chave antiga. Nesse caso os pontos ficam como estão.
+ */
+export function taskSaveAction(input: {
+  active: boolean;
+  canonicalLive: boolean;
+  otherLive: number;
+}): "reverse" | "update" | "keep" | "create" {
+  if (!input.active) return "reverse";
+  if (input.canonicalLive) return "update";
+  if (input.otherLive > 0) return "keep";
+  return "create";
+}
+
 export function monthTaskReferenceKey(code: string, playerId: string, monthKey: string) {
   return `task:${code}:month:${monthKey}:${playerId}`;
 }

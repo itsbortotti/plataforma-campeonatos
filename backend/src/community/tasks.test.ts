@@ -16,6 +16,7 @@ import {
   parseMonthTaskBody,
   planScoreRehome,
   prepareMatchTaskMarks,
+  taskSaveAction,
   prepareMonthTask,
   withTaskRules,
   type TaskCatalogItem,
@@ -440,6 +441,16 @@ describe("ranking e como funciona", () => {
     expect(tasks).toHaveLength(COMMUNITY_TASK_SEEDS.length - 1);
     expect(rules.find((rule) => rule.id === "help")).toBeUndefined();
     expect(rules.find((rule) => rule.id === "referral")).toBeUndefined();
+  });
+});
+
+describe("save depois da unificação", () => {
+  it("não cria outra linha se a marca antiga já está no jogo", () => {
+    expect(taskSaveAction({ active: true, canonicalLive: false, otherLive: 1 })).toBe("keep");
+    expect(taskSaveAction({ active: true, canonicalLive: false, otherLive: 2 })).toBe("keep");
+    expect(taskSaveAction({ active: false, canonicalLive: false, otherLive: 2 })).toBe("reverse");
+    expect(taskSaveAction({ active: true, canonicalLive: true, otherLive: 1 })).toBe("update");
+    expect(taskSaveAction({ active: true, canonicalLive: false, otherLive: 0 })).toBe("create");
   });
 });
 
