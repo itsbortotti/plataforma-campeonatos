@@ -159,6 +159,7 @@ export async function communityRoutes(app: FastifyInstance) {
         matchId,
         marks: body.marks,
         actorId: admin.id,
+        allowBonus: true,
       });
       await writeAudit({
         userId: admin.id,

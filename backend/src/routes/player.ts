@@ -74,7 +74,10 @@ export async function playerRoutes(app: FastifyInstance) {
         .object({ phone: z.string().min(8).max(20), code: z.string().min(4).max(8) })
         .parse(request.body);
       const playerId = await verifyPhoneLogin(body.phone, body.code);
-      const token = await reply.jwtSign({ sub: playerId, typ: "player" });
+      const token = await reply.jwtSign(
+        { sub: playerId, typ: "player" },
+        { expiresIn: "30d" },
+      );
       setPlayerCookie(reply, token);
       return { ok: true };
     } catch (error) {
@@ -98,7 +101,10 @@ export async function playerRoutes(app: FastifyInstance) {
     try {
       const body = z.object({ token: z.string().min(20).max(200) }).parse(request.body);
       const playerId = await consumeAccessLink(body.token);
-      const token = await reply.jwtSign({ sub: playerId, typ: "player" });
+      const token = await reply.jwtSign(
+        { sub: playerId, typ: "player" },
+        { expiresIn: "30d" },
+      );
       setPlayerCookie(reply, token);
       return { ok: true };
     } catch (error) {

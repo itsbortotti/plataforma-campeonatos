@@ -173,8 +173,13 @@ export async function createPlayerAccessLink(playerId: string, adminId: string) 
       "Cadastre o celular do jogador antes de gerar o link.",
     );
   }
+  const now = new Date();
+  await prisma.playerAccessLink.updateMany({
+    where: { playerId: player.id, usedAt: null },
+    data: { usedAt: now },
+  });
   const token = newAccessToken();
-  const expiresAt = new Date(Date.now() + LINK_TTL_MS);
+  const expiresAt = new Date(now.getTime() + LINK_TTL_MS);
   await prisma.playerAccessLink.create({
     data: {
       playerId: player.id,
@@ -247,10 +252,16 @@ export async function updatePlayerProfile(
   if (input.name !== undefined) data.name = requirePlayerName(input.name);
   if (input.phone !== undefined) {
     const phone = normalizeBrazilMobile(input.phone);
-    if (!phone) {
-      throw new PlayerPortalError(400, "Informe um celular válido, com DDD.");
+    const current = await prisma.player.findUnique({
+      where: { id: playerId },
+      select: { phone: true },
+    });
+    if (!phone || phone !== current?.phone) {
+      throw new PlayerPortalError(
+        400,
+        "O celular é o login. Só o admin da liga pode trocar.",
+      );
     }
-    data.phone = phone;
   }
   if (input.email !== undefined) {
     const email = input.email?.trim().toLowerCase() ?? "";

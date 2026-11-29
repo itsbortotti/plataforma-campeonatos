@@ -258,7 +258,7 @@ export function PlayerPortal({ initialToken }: { initialToken?: string }) {
 
 function DataSection({ profile, onSaved }: { profile: Profile; onSaved: (profile: Profile) => void }) {
   const [name, setName] = useState(profile.name);
-  const [phone, setPhone] = useState(formatStoredPhone(profile.phone));
+  const [phone] = useState(formatStoredPhone(profile.phone));
   const [email, setEmail] = useState(profile.email ?? "");
   const [cpf, setCpf] = useState(profile.cpf ? maskCpf(profile.cpf) : "");
   const [busy, setBusy] = useState(false);
@@ -268,7 +268,6 @@ function DataSection({ profile, onSaved }: { profile: Profile; onSaved: (profile
     try {
       const saved = await apiPatch<Profile>("/api/player/me", {
         name,
-        phone,
         email: email.trim() || null,
         cpf: cpf.trim() || null,
       });
@@ -294,8 +293,9 @@ function DataSection({ profile, onSaved }: { profile: Profile; onSaved: (profile
         <Input id="me-name" value={name} onChange={(event) => setName(event.target.value)} required />
       </Field>
       <Field label="Celular" id="me-phone">
-        <Input id="me-phone" inputMode="tel" value={phone} onChange={(event) => setPhone(maskBrazilMobile(event.target.value))} required />
+        <Input id="me-phone" inputMode="tel" value={phone} readOnly />
       </Field>
+      <p className="text-xs text-muted-foreground">O celular é o login. Para trocar, peça ao admin da liga.</p>
       <Field label="E-mail" id="me-email">
         <Input id="me-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} />
       </Field>

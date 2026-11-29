@@ -348,6 +348,8 @@ export async function saveMatchMarks(input: {
   marks: MarkInput[];
   actorId: string;
   teamId?: string;
+  /** Indicação e bônus do conselho só o admin lança. O capitão não. */
+  allowBonus?: boolean;
 }) {
   const match = await loadMatch(input.matchId);
   if (input.teamId && match.homeTeamId !== input.teamId && match.awayTeamId !== input.teamId) {
@@ -392,25 +394,27 @@ export async function saveMatchMarks(input: {
         active: mark.helpPoints > 0,
         note: "Ajuda na organização",
       });
-      if (mark.referral !== undefined) {
+      const referral = input.allowBonus ? mark.referral : undefined;
+      const council = input.allowBonus ? mark.council : undefined;
+      if (referral !== undefined) {
         await setMark(tx, {
           match,
           playerId: mark.playerId,
           actorId: input.actorId,
           kind: "referral",
           points: settings.referralPoints,
-          active: mark.referral,
+          active: referral,
           note: "Indicação neste jogo",
         });
       }
-      if (mark.council !== undefined) {
+      if (council !== undefined) {
         await setMark(tx, {
           match,
           playerId: mark.playerId,
           actorId: input.actorId,
           kind: "council_bonus",
           points: settings.councilBonusPoints,
-          active: mark.council,
+          active: council,
           note: "Bônus do conselho neste jogo",
         });
       }
