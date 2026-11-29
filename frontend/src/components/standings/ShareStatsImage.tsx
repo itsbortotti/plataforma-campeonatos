@@ -3,6 +3,7 @@
 import { useState, useCallback } from "react";
 import { Share2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { LEAGUE_LOGO_SRC } from "@/lib/brand";
 import type { PlayerStatEntry } from "@/lib/queries";
 
 type StatType = "goals" | "assists";
@@ -68,7 +69,7 @@ async function drawStatsCard(
   ctx.fillRect(0, 0, W, H);
 
   // ── Logo ──
-  const logo = await loadImage("/images/competitions/sfl.png");
+  const logo = await loadImage(LEAGUE_LOGO_SRC);
 
   // ── Calculate total content height to center vertically ──
   const top5 = stats.slice(0, 5);

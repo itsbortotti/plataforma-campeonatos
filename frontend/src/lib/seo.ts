@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { LEAGUE_OG_IMAGE } from "@/lib/brand";
 
 /** Domínio canônico. Sobrescreva com NEXT_PUBLIC_SITE_URL se o host mudar. */
 export const SITE_URL = (
@@ -12,7 +13,7 @@ type PageMetaInput = {
   title: string;
   description: string;
   path: string;
-  /** Caminho da imagem OG. Padrão: a arte da home em /og. */
+  /** Caminho da imagem OG. Padrão: a marca provisória em /brand/og.png. */
   image?: string;
   siteName?: string;
   noIndex?: boolean;
@@ -22,7 +23,7 @@ export function pageMetadata({
   title,
   description,
   path,
-  image = "/og",
+  image = LEAGUE_OG_IMAGE,
   siteName = "SFL",
   noIndex = false,
 }: PageMetaInput): Metadata {

@@ -1,8 +1,10 @@
-const CACHE_NAME = "sfl-v3";
+const CACHE_NAME = "sfl-v4";
 const STATIC_ASSETS = [
   "/icons/icon-192x192.png",
   "/icons/icon-512x512.png",
-  "/images/system-logo.svg",
+  "/brand/apple-touch-icon.png",
+  // Mesmo arquivo de LEAGUE_LOGO_SRC em src/lib/brand.ts
+  "/brand/campeonato-sfl.png",
 ];
 
 self.addEventListener("install", (event) => {

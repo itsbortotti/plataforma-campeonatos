@@ -13,6 +13,7 @@ import {
   type InterestCsvRow,
   type StoreKind,
 } from "./store-catalog.js";
+import { LEAGUE_LOGO_SRC } from "../brand.js";
 
 const LEAGUE_WHERE = {
   OR: [
@@ -57,7 +58,7 @@ async function leagueLogoUrl() {
     orderBy: [{ isActive: "desc" }, { createdAt: "asc" }],
     select: { logoUrl: true },
   });
-  return competition?.logoUrl ?? null;
+  return competition?.logoUrl?.trim() || LEAGUE_LOGO_SRC;
 }
 
 export async function getPublicStore() {

@@ -11,7 +11,7 @@ import {
   SheetFooter,
 } from "@/components/ui/sheet";
 import { Download, Share, Plus, X } from "lucide-react";
-import Image from "next/image";
+import { SystemLogo } from "@/components/SystemLogo";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt(): Promise<void>;
@@ -97,14 +97,7 @@ export function PWAInstallPrompt() {
       {showBanner && (
         <div className="fixed bottom-4 left-4 right-4 z-50 mx-auto max-w-sm animate-in slide-in-from-bottom-4 fade-in duration-300">
           <div className="flex items-center gap-3 rounded-xl border border-border bg-card p-3 shadow-lg">
-            <Image
-              src="/images/system-logo.svg"
-              alt="SFL"
-              width={40}
-              height={40}
-              className="rounded-lg"
-              unoptimized
-            />
+            <SystemLogo size={40} className="rounded-lg" />
             <div className="flex-1 min-w-0">
               <p className="text-sm font-semibold">Instalar SFL</p>
               <p className="text-xs text-muted-foreground">
@@ -130,14 +123,7 @@ export function PWAInstallPrompt() {
       <Sheet open={showIOSSheet} onOpenChange={(open) => !open && handleDismiss()}>
         <SheetContent side="bottom" className="rounded-t-2xl pb-8">
           <SheetHeader className="items-center text-center">
-            <Image
-              src="/images/system-logo.svg"
-              alt="SFL"
-              width={64}
-              height={64}
-              className="rounded-2xl"
-              unoptimized
-            />
+            <SystemLogo size={64} className="rounded-2xl" />
             <SheetTitle>Instalar SFL</SheetTitle>
             <SheetDescription>
               Adicione o app à sua tela inicial para acesso rápido a

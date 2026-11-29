@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useBrand, useBrandLogoSrc } from "@/components/BrandProvider";
+import { useBrand } from "@/components/BrandProvider";
+import { SystemLogo } from "@/components/SystemLogo";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -28,22 +29,13 @@ export function LoginScreenShell({
   children,
 }: Props) {
   const brand = useBrand();
-  const logoSrc = useBrandLogoSrc();
 
   const brandLink = (
     <Link
       href={brandTo}
       className="flex items-center gap-2.5 font-semibold text-foreground"
     >
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={logoSrc}
-        alt=""
-        className="h-10 w-10 shrink-0 object-contain rounded-xl ring-1 ring-border"
-        width={40}
-        height={40}
-        suppressHydrationWarning
-      />
+      <SystemLogo size={40} className="rounded-xl ring-1 ring-border" />
       <span className="font-display text-xl tracking-wide">{brandName}</span>
     </Link>
   );

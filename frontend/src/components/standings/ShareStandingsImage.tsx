@@ -3,6 +3,7 @@
 import { useState, useCallback } from "react";
 import { Share2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { LEAGUE_LOGO_SRC } from "@/lib/brand";
 import type { StandingsEntry } from "@/lib/queries";
 
 interface Props {
@@ -59,7 +60,7 @@ async function drawStandingsCard(
   ctx.fillRect(0, 0, W, H);
 
   // ── Logo ──
-  const logo = await loadImage("/images/competitions/sfl.png");
+  const logo = await loadImage(LEAGUE_LOGO_SRC);
 
   // ── Calculate total content height ──
   const logoH = logo ? 120 + 24 : 0;

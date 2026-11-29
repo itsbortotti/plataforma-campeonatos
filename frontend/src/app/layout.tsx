@@ -7,8 +7,16 @@ import { Toaster } from "@/components/ui/sonner";
 import { ServiceWorkerRegister } from "@/components/ServiceWorkerRegister";
 import { PWAInstallPrompt } from "@/components/PWAInstallPrompt";
 import { apiGet } from "@/lib/api-server";
-import { DEFAULT_BRAND, type SystemBrand } from "@/lib/brand";
-import { SITE_URL } from "@/lib/seo";
+import {
+  DEFAULT_BRAND,
+  LEAGUE_APPLE_TOUCH_ICON,
+  LEAGUE_ICON_192,
+  LEAGUE_ICON_512,
+  LEAGUE_LOGO_ALT,
+  LEAGUE_OG_IMAGE,
+  type SystemBrand,
+} from "@/lib/brand";
+import { OG_SIZE, SITE_URL } from "@/lib/seo";
 
 /**
  * O layout continua dinâmico para o build Docker não depender da API no ar.
@@ -61,6 +69,19 @@ export async function generateMetadata(): Promise<Metadata> {
     description,
     applicationName: brand.siteName,
     alternates: { canonical: "/" },
+    appleWebApp: {
+      capable: true,
+      statusBarStyle: "black-translucent",
+      title: brand.siteName,
+    },
+    icons: {
+      icon: [
+        { url: "/favicon.ico", sizes: "48x48" },
+        { url: LEAGUE_ICON_192, sizes: "192x192", type: "image/png" },
+        { url: LEAGUE_ICON_512, sizes: "512x512", type: "image/png" },
+      ],
+      apple: [{ url: LEAGUE_APPLE_TOUCH_ICON, sizes: "180x180" }],
+    },
     openGraph: {
       type: "website",
       locale: "pt_BR",
@@ -68,16 +89,20 @@ export async function generateMetadata(): Promise<Metadata> {
       siteName: brand.siteName,
       title,
       description,
+      images: [
+        {
+          url: LEAGUE_OG_IMAGE,
+          width: OG_SIZE.width,
+          height: OG_SIZE.height,
+          alt: LEAGUE_LOGO_ALT,
+        },
+      ],
     },
     twitter: {
       card: "summary_large_image",
       title,
       description,
-    },
-    appleWebApp: {
-      capable: true,
-      statusBarStyle: "black-translucent",
-      title: brand.siteName,
+      images: [LEAGUE_OG_IMAGE],
     },
   };
 }
@@ -98,7 +123,6 @@ export default async function RootLayout({
       <head>
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="theme-color" content="#15244F" />
-        <link rel="apple-touch-icon" href="/icons/icon-192x192.png" />
       </head>
       <body className="min-h-full flex flex-col font-sans">
         <ThemeProvider

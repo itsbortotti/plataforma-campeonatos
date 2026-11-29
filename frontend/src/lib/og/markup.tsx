@@ -453,6 +453,7 @@ export function ogHome({
   tagline,
   description,
   fixture,
+  logo,
   width,
   height,
 }: {
@@ -460,6 +461,7 @@ export function ogHome({
   tagline: string;
   description: string;
   fixture: OgFixture | null;
+  logo?: string | null;
   width: number;
   height: number;
 }): ReactElement {
@@ -476,8 +478,19 @@ export function ogHome({
           }}
         >
           <div style={{ display: "flex", flexDirection: "column" }}>
-            <div style={{ display: "flex", fontSize: 84, fontWeight: 700, letterSpacing: 1 }}>
-              {siteName}
+            <div style={{ display: "flex", alignItems: "center" }}>
+              {logo ? (
+                <img
+                  src={logo}
+                  alt=""
+                  width={96}
+                  height={96}
+                  style={{ objectFit: "contain", marginRight: 18 }}
+                />
+              ) : null}
+              <div style={{ display: "flex", fontSize: 72, fontWeight: 700, letterSpacing: 1 }}>
+                {siteName}
+              </div>
             </div>
             <div
               style={{

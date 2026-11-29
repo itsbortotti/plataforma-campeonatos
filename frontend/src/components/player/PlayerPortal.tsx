@@ -7,6 +7,7 @@ import { formatStoredPhone, maskBrazilMobile } from "@/lib/phone-br";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SystemLogo } from "@/components/SystemLogo";
 
 type Section = "dados" | "pagamento" | "mensalidades" | "loja" | "metricas";
 
@@ -171,6 +172,7 @@ export function PlayerPortal({ initialToken }: { initialToken?: string }) {
   if (!profile) {
     return (
       <div className="mx-auto max-w-md px-4 py-8">
+        <SystemLogo size={72} className="mb-4 rounded-full ring-1 ring-border" />
         <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground">Portal do jogador</p>
         <h1 className="mt-2 text-3xl font-black tracking-tight">Entrar com o celular</h1>
         <p className="mt-2 text-sm text-muted-foreground">
@@ -219,10 +221,13 @@ export function PlayerPortal({ initialToken }: { initialToken?: string }) {
   return (
     <div className="mx-auto max-w-lg px-4 pb-28 pt-6">
       <header className="flex items-start justify-between gap-3">
-        <div>
-          <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground">Portal do jogador</p>
-          <h1 className="text-2xl font-black tracking-tight">{profile.nickname}</h1>
-          <p className="text-sm text-muted-foreground">{profile.name}</p>
+        <div className="flex items-center gap-3">
+          <SystemLogo size={48} className="rounded-full ring-1 ring-border" />
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground">Portal do jogador</p>
+            <h1 className="text-2xl font-black tracking-tight">{profile.nickname}</h1>
+            <p className="text-sm text-muted-foreground">{profile.name}</p>
+          </div>
         </div>
         <Button type="button" variant="ghost" onClick={() => void logout()}>
           Sair
