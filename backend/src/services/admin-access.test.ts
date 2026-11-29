@@ -11,6 +11,9 @@ describe("permissões do admin", () => {
       "manage_players",
     ]);
     expect(capabilitiesForAdminRequest("POST", "/api/admin/teams")).toEqual(["manage_teams"]);
+    expect(
+      capabilitiesForAdminRequest("GET", "/api/admin/seasons/11111111-1111-4111-8111-111111111111/rosters"),
+    ).toEqual(["manage_players", "manage_seasons"]);
     expect(capabilitiesForAdminRequest("GET", "/api/admin/audit")).toEqual(["view_audit"]);
     expect(capabilitiesForAdminRequest("PUT", "/api/admin/role-permissions/league_admin")).toEqual([
       "assign_roles",

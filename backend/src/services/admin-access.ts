@@ -46,6 +46,9 @@ export function capabilitiesForAdminRequest(method: string, url: string): string
     return ["manage_cards"];
   }
   if (path.includes("/generate-fixtures")) return ["manage_fixtures"];
+  if (/^\/api\/admin\/seasons\/[^/]+\/rosters$/.test(path) && verb === "GET") {
+    return ["manage_players", "manage_seasons"];
+  }
   if (path.startsWith("/api/admin/seasons")) return ["manage_seasons"];
 
   if (path.includes("/timer") || path.includes("/events") || path.includes("/penalties") || path.includes("/ratings")) {
