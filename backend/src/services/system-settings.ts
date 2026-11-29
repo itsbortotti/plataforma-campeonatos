@@ -1,11 +1,16 @@
 import { prisma } from "../core/prisma.js";
+import {
+  DEFAULT_SPONSORS,
+  parseSponsors,
+  type SponsorDto,
+} from "./sponsor-brand.js";
 
-export type SponsorDto = {
-  id: string;
-  name: string;
-  imageUrl: string;
-  linkUrl: string | null;
-};
+export type { SponsorCardBackground, SponsorDto } from "./sponsor-brand.js";
+export {
+  DEFAULT_SPONSORS,
+  parseSponsors,
+  sanitizeSponsorLink,
+} from "./sponsor-brand.js";
 
 export type SystemSettingsDto = {
   siteName: string;
@@ -17,46 +22,6 @@ export type SystemSettingsDto = {
   masterLabel: string;
   sponsors: SponsorDto[];
 };
-
-/** Patrocinadores iniciais do site (assets em frontend/public/patrocinadores). */
-export const DEFAULT_SPONSORS: SponsorDto[] = [
-  {
-    id: "docinho",
-    name: "Sr. e Sra. Docinho",
-    imageUrl: "/patrocinadores/docinho.png",
-    linkUrl: null,
-  },
-  {
-    id: "l3ms",
-    name: "L3M'S",
-    imageUrl: "/patrocinadores/l3ms.jpeg",
-    linkUrl: null,
-  },
-  {
-    id: "wsbc",
-    name: "WSBC",
-    imageUrl: "/patrocinadores/wsbc.png",
-    linkUrl: null,
-  },
-  {
-    id: "altivon",
-    name: "Altivon",
-    imageUrl: "/patrocinadores/altivon.png",
-    linkUrl: "https://www.altivon.com.br",
-  },
-  {
-    id: "garageflow",
-    name: "GarageFlow",
-    imageUrl: "/patrocinadores/garageflow.png",
-    linkUrl: "https://garageflow.altivon.com.br",
-  },
-  {
-    id: "operatta",
-    name: "Operatta",
-    imageUrl: "/patrocinadores/operatta.png",
-    linkUrl: "https://chatflow-web.onrender.com",
-  },
-];
 
 function withDefaultSponsors(sponsors: SponsorDto[]): SponsorDto[] {
   const byId = new Map(sponsors.map((s) => [s.id, s]));
@@ -81,29 +46,6 @@ const DEFAULTS: SystemSettingsDto = {
   masterLabel: "Master",
   sponsors: DEFAULT_SPONSORS,
 };
-
-function parseSponsors(raw: unknown): SponsorDto[] {
-  if (!Array.isArray(raw)) return [];
-  return raw
-    .map((item) => {
-      if (!item || typeof item !== "object") return null;
-      const o = item as Record<string, unknown>;
-      const name = typeof o.name === "string" ? o.name.trim() : "";
-      const imageUrl =
-        typeof o.imageUrl === "string" ? o.imageUrl.trim() : "";
-      if (!name || !imageUrl) return null;
-      const id =
-        typeof o.id === "string" && o.id.trim()
-          ? o.id.trim()
-          : crypto.randomUUID();
-      const linkUrl =
-        typeof o.linkUrl === "string" && o.linkUrl.trim()
-          ? o.linkUrl.trim()
-          : null;
-      return { id, name, imageUrl, linkUrl };
-    })
-    .filter((s): s is SponsorDto => Boolean(s));
-}
 
 function mapRow(row: {
   siteName: string;
@@ -167,7 +109,7 @@ export async function getSystemSettings(): Promise<SystemSettingsDto> {
 
 export async function updateSystemSettings(
   patch: Partial<Omit<SystemSettingsDto, "sponsors">> & {
-    sponsors?: SponsorDto[];
+    sponsors?: unknown;
   },
 ): Promise<SystemSettingsDto> {
   await getSystemSettings();
