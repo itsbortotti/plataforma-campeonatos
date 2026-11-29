@@ -24,7 +24,10 @@ export function SeasonWorkspaceNav({ access }: { access?: AccessProfile }) {
     pathname === "/admin" ||
     pathname === "/admin/partidas" ||
     pathname === "/admin/jogadores" ||
-    pathname === "/admin/cartoes";
+    pathname === "/admin/cartoes" ||
+    pathname === "/admin/mensalidades" ||
+    pathname === "/admin/comunidade" ||
+    pathname.startsWith("/admin/comunidade/");
 
   if (!show) return null;
 
