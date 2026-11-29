@@ -33,7 +33,7 @@ import {
 import { PlayerPortalError } from "../player/portal.js";
 import { archiveNotice, createNotice, listNoticesForAdmin } from "../services/notices.js";
 import { NoticeError } from "../services/notices.js";
-import { mapEvent, mapMatch, mapPlayerAdmin, mapTeam } from "../services/mappers.js";
+import { mapEvent, mapMatch, mapPlayer, mapPlayerAdmin, mapTeam } from "../services/mappers.js";
 import { liveBus } from "../services/live-bus.js";
 import {
   generateKnockoutBracket,
@@ -539,10 +539,15 @@ export async function adminRoutes(app: FastifyInstance) {
   // ── Rosters ──
   app.get("/api/admin/seasons/:seasonId/rosters", async (request) => {
     const { seasonId } = z.object({ seasonId: z.string().uuid() }).parse(request.params);
-    return prisma.seasonRoster.findMany({
+    const rows = await prisma.seasonRoster.findMany({
       where: { seasonId },
       include: { player: true, team: true },
     });
+    return rows.map((row) => ({
+      ...row,
+      player: mapPlayerAdmin(row.player),
+      team: row.team ? mapTeam(row.team) : null,
+    }));
   });
 
   app.post("/api/admin/rosters", async (request) => {
@@ -1393,7 +1398,10 @@ export async function adminRoutes(app: FastifyInstance) {
       },
       orderBy: { createdAt: "desc" },
     });
-    return events;
+    return events.map((event) => ({
+      ...event,
+      player: event.player ? mapPlayer(event.player) : null,
+    }));
   });
 
   app.get("/api/admin/seasons/:seasonId/card-resets", async (request) => {
