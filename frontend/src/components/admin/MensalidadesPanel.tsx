@@ -99,6 +99,13 @@ export type BillingOverview = {
       waived: boolean;
     };
   }>;
+  orphans?: Array<{
+    id: string;
+    asaasPaymentId: string;
+    status: string | null;
+    note: string;
+    playerName: string | null;
+  }>;
 };
 
 const STATUS_LABEL: Record<MonthStatus, string> = {

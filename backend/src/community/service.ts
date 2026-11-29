@@ -1,6 +1,8 @@
 import { Prisma, type CommunityScoreKind, type Match, type Player, type Team } from "@prisma/client";
 import { prisma } from "../core/prisma.js";
-import { currentMonthKey, deriveAccountStatus, isMonthKey, saoPauloDate, type ChargeStatus } from "../billing/domain.js";
+import { currentMonthKey, isMonthKey } from "../billing/domain.js";
+import { BillingError } from "../billing/service.js";
+import { waivePlayerMonth } from "../billing/month-batch.js";
 import {
   KIND_LABEL,
   TIE_BREAK_RULE,
@@ -15,7 +17,6 @@ import {
   type ScoreKind,
   type ScoreSettings,
 } from "./ranking.js";
-import { cancelCollectiblePayment } from "../billing/month-batch.js";
 import {
   CommunityError,
   assertMonthOpen,
@@ -798,82 +799,43 @@ export async function closeCommunityMonth(actor: Actor, monthKey: string) {
     throw new CommunityError(400, "Ninguém com pontos positivos para ser campeão neste mês.");
   }
   const prizeMonth = nextMonthKey(monthKey);
-  const now = new Date();
-
-  let closed;
+  const reason = `Isenção Comunidade SFL — campeão de ${monthLabel(monthKey)}`;
+  let waived = false;
+  let chargeId: string | null = null;
+  let prizeNote = `Isenção registrada na mensalidade de ${monthLabel(prizeMonth)}.`;
   try {
-    closed = await prisma.$transaction(async (tx) => {
-      const openCharge = await tx.billingCharge.findFirst({
-        where: {
-          kind: "subscription",
-          referenceMonth: prizeMonth,
-          waivedAt: null,
-          status: { in: ["pending", "overdue"] },
-          playerBilling: { playerId: leader.playerId },
-        },
-        orderBy: { dueDate: "asc" },
-      });
-      const paidCharge = openCharge
-        ? null
-        : await tx.billingCharge.findFirst({
-            where: {
-              kind: "subscription",
-              referenceMonth: prizeMonth,
-              status: { in: ["received", "confirmed"] },
-              playerBilling: { playerId: leader.playerId },
-            },
-            orderBy: { dueDate: "asc" },
-          });
-      const charge = openCharge;
-      let waived = false;
-      let prizeNote = paidCharge
-        ? `Prêmio registrado. A mensalidade de ${monthLabel(prizeMonth)} já estava paga, então a isenção não foi aplicada.`
-        : "Prêmio registrado. Não havia mensalidade deste jogador no mês seguinte, então nenhuma cobrança foi criada.";
-      if (charge) {
-        const reason = `Isenção Comunidade SFL — campeão de ${monthLabel(monthKey)}`;
-        await tx.billingCharge.update({
-          where: { id: charge.id },
-          data: { waivedAt: now, waiverReason: reason, invoiceUrl: null },
-        });
-        waived = true;
-        prizeNote = `Isenção registrada na mensalidade de ${monthLabel(prizeMonth)}.`;
-        const charges = await tx.billingCharge.findMany({
-          where: {
-            kind: "subscription",
-            playerBilling: { playerId: leader.playerId },
-          },
-          select: { status: true, dueDate: true, waivedAt: true },
-        });
-        const status = deriveAccountStatus(
-          charges
-            .filter((item) => item.status !== "canceled")
-            .map((item) => ({
-              kind: "subscription" as const,
-              status: (item.waivedAt ? "received" : item.status) as ChargeStatus,
-              dueDate: item.dueDate.toISOString().slice(0, 10),
-            })),
-          saoPauloDate(now),
-        );
-        await tx.playerBilling.update({
-          where: { playerId: leader.playerId },
-          data: { status },
-        });
-      }
-      return tx.communityMonthClose.create({
-        data: {
-          monthKey,
-          championPlayerId: leader.playerId,
-          championName: leader.name,
-          championNickname: leader.nickname,
-          championPoints: leader.points,
-          tieBreakPoints: leader.tieBreakPoints,
-          prizeMonth,
-          billingChargeId: charge?.id ?? null,
-          waived,
-          prizeNote,
-          closedById: actor.id,
-        },
-      });
+    const result = await waivePlayerMonth(actor, {
+      playerId: leader.playerId,
+      month: prizeMonth,
+      reason,
+    });
+    chargeId = result.chargeId;
+    if (result.state === "paid") {
+      waived = false;
+      prizeNote = `Prêmio registrado. A mensalidade de ${monthLabel(prizeMonth)} já estava paga, então a isenção não foi aplicada. Se o valor não for devido, faça o estorno manual no Asaas.`;
+    } else {
+      waived = true;
+    }
+  } catch (error) {
+    if (error instanceof BillingError) throw new CommunityError(error.statusCode, error.message);
+    throw error;
+  }
+
+  try {
+    return await prisma.communityMonthClose.create({
+      data: {
+        monthKey,
+        championPlayerId: leader.playerId,
+        championName: leader.name,
+        championNickname: leader.nickname,
+        championPoints: leader.points,
+        tieBreakPoints: leader.tieBreakPoints,
+        prizeMonth,
+        billingChargeId: chargeId,
+        waived,
+        prizeNote,
+        closedById: actor.id,
+      },
     });
   } catch (error) {
     if (isUniqueConstraint(error)) {
@@ -881,24 +843,6 @@ export async function closeCommunityMonth(actor: Actor, monthKey: string) {
     }
     throw error;
   }
-
-  if (closed.waived && closed.billingChargeId) {
-    const charge = await prisma.billingCharge.findUnique({
-      where: { id: closed.billingChargeId },
-      select: { asaasPaymentId: true },
-    });
-    if (charge) {
-      try {
-        await cancelCollectiblePayment(charge.asaasPaymentId);
-      } catch {
-        throw new CommunityError(
-          502,
-          "O mês foi fechado e a isenção ficou gravada, mas a fatura no Asaas não foi cancelada. Use Isentar de novo.",
-        );
-      }
-    }
-  }
-  return closed;
 }
 
 export async function playerIdForUser(userId: string): Promise<string | null> {

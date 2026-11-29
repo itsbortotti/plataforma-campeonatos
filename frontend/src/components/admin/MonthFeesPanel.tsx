@@ -27,7 +27,7 @@ const STATUS: Record<MonthStatus, { label: string; help: string; className: stri
   },
   waived: {
     label: "Isento",
-    help: "Não cobra neste mês. Exemplo: campeão da Comunidade.",
+    help: "Não cobra neste mês. A fatura no Asaas é cancelada antes. Se já foi paga, a isenção não entra e o estorno é manual.",
     className: "bg-primary/10 text-primary",
   },
   refunded: {
@@ -111,11 +111,18 @@ export function MonthFeesPanel({ overview }: { overview: BillingOverview }) {
   async function waive(playerId: string, name: string) {
     setBusy(`waive-${playerId}`);
     try {
-      await apiPost(`/api/admin/billing/players/${playerId}/waive`, {
-        month: overview.month,
-        reason: "Isenção da mensalidade",
-      });
-      toast.success(`${name} isento neste mês.`);
+      const result = await apiPost<{ state?: string; warning?: string | null }>(
+        `/api/admin/billing/players/${playerId}/waive`,
+        {
+          month: overview.month,
+          reason: "Isenção da mensalidade",
+        },
+      );
+      if (result.state === "paid") {
+        toast.error(result.warning ?? `${name} já está pago. O estorno é manual no Asaas.`);
+      } else {
+        toast.success(`${name} isento neste mês.`);
+      }
       router.refresh();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Não foi possível isentar.");
@@ -183,7 +190,7 @@ export function MonthFeesPanel({ overview }: { overview: BillingOverview }) {
         </p>
       ) : (
         <p className="text-sm text-muted-foreground">
-          Gera uma cobrança por jogador ativo com nome e celular. Quem ligou a mensalidade automática no cartão é cobrado no cartão salvo. Os outros recebem Pix, e no portal também podem pagar com o cartão.
+          Gera uma cobrança por jogador ativo com nome e celular. Quem já tem cobrança neste mês não ganha outra. Quem ligou a mensalidade automática no cartão é cobrado no cartão salvo. Os outros recebem Pix.
         </p>
       )}
 
@@ -199,6 +206,23 @@ export function MonthFeesPanel({ overview }: { overview: BillingOverview }) {
             ))}
         </ul>
       </details>
+
+      {overview.orphans && overview.orphans.length > 0 ? (
+        <section className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm">
+          <p className="font-semibold">Cobranças para reconciliar</p>
+          <p className="mt-1 text-muted-foreground">
+            Estas cobranças existem no Asaas e não cabem na linha do mês. O sistema não cancela nem apaga. Confira no Asaas antes de estornar.
+          </p>
+          <ul className="mt-3 space-y-2">
+            {overview.orphans.map((item) => (
+              <li key={item.id}>
+                <span className="font-semibold">{item.playerName ?? "Jogador"}.</span> {item.asaasPaymentId}
+                {item.status ? ` · ${item.status}` : ""}. {item.note}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       <ul className="space-y-2">
         {overview.players.map((player) => {

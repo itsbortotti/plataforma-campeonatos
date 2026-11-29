@@ -146,6 +146,7 @@ describe("status da cobrança", () => {
     const playerId = "11111111-1111-4111-8111-111111111111";
     expect(playerIdFromExternalReference(playerId)).toBe(playerId);
     expect(playerIdFromExternalReference(`sub:${playerId}:2026-11`)).toBe(playerId);
+    expect(playerIdFromExternalReference(`${playerId}:2026-11`)).toBe(playerId);
     expect(playerIdFromExternalReference("fine:abc:def")).toBeNull();
   });
 

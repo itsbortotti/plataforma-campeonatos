@@ -21,34 +21,11 @@ export function monthSlotOf(
   return "none";
 }
 
-const LOCAL_PAYMENT_PREFIXES = ["manual_", "waive_", "reserve:"];
+export { isAsaasPaymentId as isCollectibleAsaasPayment, monthPaymentReference } from "./month-state.js";
 
-/** Cobrança que ainda pode ser paga no Asaas. Reservas e baixas locais não. */
-export function isCollectibleAsaasPayment(paymentId: string): boolean {
-  return !LOCAL_PAYMENT_PREFIXES.some((prefix) => paymentId.startsWith(prefix));
-}
-
-/** Uma reserva por jogador e mês. O id único impede a segunda cobrança. */
+/** Id local antigo, de antes da linha única do mês. Não é fatura do Asaas. */
 export function monthReserveId(playerBillingId: string, month: string): string {
   return `reserve:${playerBillingId}:${month}`;
-}
-
-/** Mesma referência em toda tentativa, para achar a fatura se a resposta se perder. */
-export function monthPaymentReference(playerId: string, month: string): string {
-  return `sub:${playerId}:${month}`;
-}
-
-/**
- * Fatura que não ficou gravada na linha. A reaproveitada também sai se o mês foi isento.
- * Não apaga uma fatura que outra cobrança já usa.
- */
-export function shouldCancelOrphanPayment(input: {
-  createdHere: boolean;
-  waived: boolean;
-  ownedElsewhere: boolean;
-}): boolean {
-  if (input.ownedElsewhere) return false;
-  return input.createdHere || input.waived;
 }
 
 export function pickReusablePayment<

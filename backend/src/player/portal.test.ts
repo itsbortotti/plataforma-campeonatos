@@ -12,8 +12,8 @@ import {
   monthSlotOf,
   pickReusablePayment,
   planMonthCharge,
-  shouldCancelOrphanPayment,
 } from "../billing/month-plan.js";
+import { orphanDisposition } from "../billing/month-state.js";
 import { playerLoginRateLimitKey } from "../services/login-rate-limit.js";
 import {
   hashLoginCode,
@@ -76,7 +76,8 @@ describe("cobrança do mês", () => {
     expect(isCollectibleAsaasPayment("manual_abc")).toBe(false);
     expect(isCollectibleAsaasPayment("waive_abc")).toBe(false);
     expect(isCollectibleAsaasPayment(monthReserveId("bill", "2026-11"))).toBe(false);
-    expect(monthPaymentReference("player-1", "2026-11")).toBe("sub:player-1:2026-11");
+    expect(isCollectibleAsaasPayment("local:bill:2026-11")).toBe(false);
+    expect(monthPaymentReference("player-1", "2026-11")).toBe("player-1:2026-11");
     expect(
       pickReusablePayment([
         { id: "pay_old", deleted: true, status: "PENDING" },
@@ -93,16 +94,8 @@ describe("cobrança do mês", () => {
     expect(monthSlotOf([{ status: "canceled", waivedAt: null }])).toBe("none");
   });
 
-  it("cancela a fatura reaproveitada se a isenção ganhou a vaga", () => {
-    expect(
-      shouldCancelOrphanPayment({ createdHere: false, waived: true, ownedElsewhere: false }),
-    ).toBe(true);
-    expect(
-      shouldCancelOrphanPayment({ createdHere: false, waived: false, ownedElsewhere: false }),
-    ).toBe(false);
-    expect(
-      shouldCancelOrphanPayment({ createdHere: true, waived: false, ownedElsewhere: true }),
-    ).toBe(false);
+  it("não cancela cobrança órfã: ela fica para o admin reconciliar", () => {
+    expect(orphanDisposition()).toBe("reconcile");
   });
 });
 

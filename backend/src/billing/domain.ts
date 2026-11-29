@@ -1,5 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import type { AsaasConfig } from "./asaas-config.js";
+import { parseMonthPaymentReference } from "./month-state.js";
 
 export type BillingMethod = "CREDIT_CARD" | "PIX" | "BOLETO";
 export type ChargeKind = "subscription" | "suspension_fine";
@@ -249,9 +250,9 @@ export function playerIdFromExternalReference(
   value: string | null | undefined,
 ): string | null {
   if (!value) return null;
+  const month = parseMonthPaymentReference(value);
+  if (month) return month.playerId;
   if (UUID_RE.test(value)) return value;
-  const monthCharge = /^sub:([0-9a-f-]{36}):\d{4}-\d{2}$/i.exec(value);
-  if (monthCharge && UUID_RE.test(monthCharge[1] ?? "")) return monthCharge[1] ?? null;
   return null;
 }
 

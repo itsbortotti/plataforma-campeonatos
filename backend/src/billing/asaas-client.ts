@@ -130,6 +130,9 @@ export function createAsaasClient(
       if (query.limit) params.set("limit", String(query.limit));
       return request<AsaasList<AsaasPayment>>("GET", `/payments?${params.toString()}`);
     },
+    getPayment(id: string) {
+      return request<AsaasPayment>("GET", `/payments/${encodeURIComponent(id)}`);
+    },
     deletePayment(id: string) {
       return request<{ deleted?: boolean; id?: string }>(
         "DELETE",
