@@ -112,6 +112,18 @@ export function createPrismaBillingRepository(): BillingRepository {
         include: { playerBilling: { select: { playerId: true } } },
       });
       const paidIncoming = input.status === "received" || input.status === "confirmed";
+      if (!existing && input.referenceMonth) {
+        const waivedSibling = await prisma.billingCharge.findFirst({
+          where: {
+            playerBillingId: billing.id,
+            kind: input.kind as BillingChargeKind,
+            referenceMonth: input.referenceMonth,
+            waivedAt: { not: null },
+          },
+          include: { playerBilling: { select: { playerId: true } } },
+        });
+        if (waivedSibling) return snapshotFrom(waivedSibling);
+      }
       if (existing?.waivedAt && !paidIncoming) {
         return snapshotFrom(existing);
       }

@@ -25,6 +25,7 @@ import {
   monthSlotOf,
   pickReusablePayment,
   planMonthCharge,
+  shouldCancelOrphanPayment,
   type MonthChargeExisting,
 } from "./month-plan.js";
 import { createPrismaBillingRepository } from "./prisma-repo.js";
@@ -141,17 +142,31 @@ async function keepReservedPayment(input: {
     data: { asaasPaymentId: input.payment.id },
   });
   if (swapped.count !== 1) {
-    if (input.createdHere && isCollectibleAsaasPayment(input.payment.id)) {
+    const current = await prisma.billingCharge.findUnique({
+      where: { id: input.slot.chargeId },
+      select: { waivedAt: true },
+    });
+    const ownedElsewhere = await prisma.billingCharge.findFirst({
+      where: {
+        asaasPaymentId: input.payment.id,
+        NOT: { id: input.slot.chargeId },
+      },
+      select: { id: true },
+    });
+    if (
+      isCollectibleAsaasPayment(input.payment.id) &&
+      shouldCancelOrphanPayment({
+        createdHere: input.createdHere,
+        waived: Boolean(current?.waivedAt),
+        ownedElsewhere: Boolean(ownedElsewhere),
+      })
+    ) {
       try {
         await input.client.deletePayment(input.payment.id);
       } catch (error) {
         if (!(error instanceof AsaasApiError)) throw error;
       }
     }
-    const current = await prisma.billingCharge.findUnique({
-      where: { id: input.slot.chargeId },
-      select: { waivedAt: true },
-    });
     if (current?.waivedAt) return "waived";
     await releaseReservation(input.slot.chargeId, input.slot.reserveId);
     return "lost";
@@ -175,11 +190,47 @@ async function keepReservedPayment(input: {
 async function cancelWaivedInvoice(chargeId: string) {
   const fresh = await prisma.billingCharge.findUnique({
     where: { id: chargeId },
-    select: { asaasPaymentId: true, status: true, waivedAt: true },
+    select: {
+      asaasPaymentId: true,
+      status: true,
+      waivedAt: true,
+      referenceMonth: true,
+      playerBilling: { select: { playerId: true } },
+    },
   });
   if (!fresh?.waivedAt) return;
-  if (fresh.status === "canceled" || fresh.status === "refunded") return;
-  await cancelCollectiblePayment(fresh.asaasPaymentId);
+  if (fresh.status !== "canceled" && fresh.status !== "refunded") {
+    await cancelCollectiblePayment(fresh.asaasPaymentId);
+  }
+  if (!fresh.referenceMonth) return;
+  const config = readAsaasConfig();
+  if (!config) return;
+  const client = createAsaasClient(config);
+  const reference = monthPaymentReference(
+    fresh.playerBilling.playerId,
+    fresh.referenceMonth,
+  );
+  let listed;
+  try {
+    listed = await client.listPayments({ externalReference: reference, limit: 10 });
+  } catch (error) {
+    if (error instanceof AsaasApiError) return;
+    throw error;
+  }
+  for (const payment of listed.data ?? []) {
+    if (!payment.id || payment.id === fresh.asaasPaymentId) continue;
+    const owned = await prisma.billingCharge.findUnique({
+      where: { asaasPaymentId: payment.id },
+      select: { waivedAt: true },
+    });
+    if (owned && !owned.waivedAt) continue;
+    try {
+      await client.deletePayment(payment.id);
+    } catch (error) {
+      if (error instanceof AsaasApiError) continue;
+      throw error;
+    }
+  }
 }
 
 /** Cancela a fatura no Asaas. Sem isso o Pix continua pagável depois da isenção. */

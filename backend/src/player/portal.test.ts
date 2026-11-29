@@ -12,6 +12,7 @@ import {
   monthSlotOf,
   pickReusablePayment,
   planMonthCharge,
+  shouldCancelOrphanPayment,
 } from "../billing/month-plan.js";
 import { playerLoginRateLimitKey } from "../services/login-rate-limit.js";
 import {
@@ -90,6 +91,18 @@ describe("cobrança do mês", () => {
       monthSlotOf([{ status: "canceled", waivedAt: new Date("2026-11-01") }]),
     ).toBe("waived");
     expect(monthSlotOf([{ status: "canceled", waivedAt: null }])).toBe("none");
+  });
+
+  it("cancela a fatura reaproveitada se a isenção ganhou a vaga", () => {
+    expect(
+      shouldCancelOrphanPayment({ createdHere: false, waived: true, ownedElsewhere: false }),
+    ).toBe(true);
+    expect(
+      shouldCancelOrphanPayment({ createdHere: false, waived: false, ownedElsewhere: false }),
+    ).toBe(false);
+    expect(
+      shouldCancelOrphanPayment({ createdHere: true, waived: false, ownedElsewhere: true }),
+    ).toBe(false);
   });
 });
 

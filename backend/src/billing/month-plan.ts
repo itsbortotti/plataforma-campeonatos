@@ -38,6 +38,19 @@ export function monthPaymentReference(playerId: string, month: string): string {
   return `sub:${playerId}:${month}`;
 }
 
+/**
+ * Fatura que não ficou gravada na linha. A reaproveitada também sai se o mês foi isento.
+ * Não apaga uma fatura que outra cobrança já usa.
+ */
+export function shouldCancelOrphanPayment(input: {
+  createdHere: boolean;
+  waived: boolean;
+  ownedElsewhere: boolean;
+}): boolean {
+  if (input.ownedElsewhere) return false;
+  return input.createdHere || input.waived;
+}
+
 export function pickReusablePayment<
   T extends { id?: string; deleted?: boolean | null; status?: string | null },
 >(payments: T[]): T | null {
