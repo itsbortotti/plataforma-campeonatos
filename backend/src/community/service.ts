@@ -655,28 +655,7 @@ export async function saveMatchMarks(input: {
         left: { kind: "presence", points: settings.presencePoints, note: "Confirmou e apareceu" },
         right: { kind: "no_show", points: settings.noShowPoints, note: "Confirmou e faltou sem avisar" },
       });
-      await setMark(tx, {
-        match,
-        playerId: mark.playerId,
-        actorId: input.actorId,
-        kind: "help",
-        points: mark.helpPoints,
-        active: mark.helpPoints > 0,
-        note: "Ajuda na organização",
-      });
-      const referral = input.allowBonus ? mark.referral : undefined;
       const council = input.allowBonus ? mark.council : undefined;
-      if (referral !== undefined) {
-        await setMark(tx, {
-          match,
-          playerId: mark.playerId,
-          actorId: input.actorId,
-          kind: "referral",
-          points: settings.referralPoints,
-          active: referral,
-          note: "Indicação neste jogo",
-        });
-      }
       if (council !== undefined) {
         await setMark(tx, {
           match,
@@ -1077,13 +1056,16 @@ export async function approveReferral(
       "O indicado ainda não jogou uma partida. A aprovação fica para quando ele entrar em campo.",
     );
   }
-  const settings = settingsOf(await getSettings());
+  const [settings, tasks] = await Promise.all([getSettings().then(settingsOf), listCommunityTasks()]);
+  const guest = tasks.find((task) => task.code === "paying_guest" && task.active);
+  const points = guest?.points ?? settings.referralPoints;
   const now = new Date();
   await assertMonthOpen(now);
   const granted = await grantAutomatic({
     playerId: referral.referrerPlayerId,
-    kind: "referral",
-    points: settings.referralPoints,
+    kind: guest ? "task" : "referral",
+    points,
+    taskId: guest?.id ?? null,
     referenceKey: `referral:${referral.id}`,
     matchId: playedMatchId,
     occurredAt: now,
@@ -1103,7 +1085,7 @@ export async function approveReferral(
       playedMatchId,
     },
   });
-  return { ok: true, points: settings.referralPoints };
+  return { ok: true, points };
 }
 
 export async function rejectReferral(actor: Actor, referralId: string) {

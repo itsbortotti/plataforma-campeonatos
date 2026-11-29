@@ -5,7 +5,8 @@ import { toast } from "sonner";
 import { apiPut } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+
+const HIDDEN_CODES = new Set(["fetch_ball", "carry_bags", "uniforms", "water"]);
 
 export type TaskCatalogRow = {
   id: string;
@@ -69,15 +70,21 @@ export function TaskCatalogEditor({ initial }: { initial: TaskCatalogRow[] }) {
           {saved}
         </p>
       ) : null}
-      <ul className="space-y-3">
-        {rows.map((row) => (
-          <li key={row.id} className="space-y-3 rounded-2xl border border-border/60 bg-card p-4">
-            <div className="flex items-center justify-between gap-3">
-              <p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
-                {row.scope === "month" ? "Jogo ou lançamento do mês" : "Por jogo"}
-                {row.requiresNote ? " · pede observação" : ""}
-              </p>
-              <label className="flex min-h-11 items-center gap-2 text-sm font-semibold">
+      <ul className="space-y-2">
+        {rows
+          .filter((row) => !HIDDEN_CODES.has(row.code))
+          .map((row) => (
+          <li key={row.id} className="space-y-2 rounded-2xl border border-border/60 bg-card px-3 py-2">
+            <div className="flex items-center gap-2">
+              <Input
+                id={`${row.id}-name`}
+                aria-label={`Nome de ${row.name}`}
+                value={row.name}
+                maxLength={80}
+                className="h-11 text-base"
+                onChange={(event) => patch(row.id, { name: event.target.value })}
+              />
+              <label className="flex h-11 shrink-0 items-center gap-1.5 text-sm font-semibold">
                 <input
                   type="checkbox"
                   className="size-5"
@@ -87,45 +94,30 @@ export function TaskCatalogEditor({ initial }: { initial: TaskCatalogRow[] }) {
                 Ativa
               </label>
             </div>
-            <div className="space-y-1">
-              <Label htmlFor={`${row.id}-name`}>Nome</Label>
+            <div className="grid grid-cols-2 gap-2">
               <Input
-                id={`${row.id}-name`}
-                value={row.name}
-                maxLength={80}
-                className="h-12 text-base"
-                onChange={(event) => patch(row.id, { name: event.target.value })}
+                id={`${row.id}-points`}
+                aria-label={`Pontos de ${row.name}`}
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={50}
+                value={row.points}
+                className="h-11 text-base"
+                onChange={(event) => patch(row.id, { points: Number(event.target.value) })}
+              />
+              <Input
+                id={`${row.id}-order`}
+                aria-label={`Ordem de ${row.name}`}
+                type="number"
+                inputMode="numeric"
+                min={0}
+                max={999}
+                value={row.sortOrder}
+                className="h-11 text-base"
+                onChange={(event) => patch(row.id, { sortOrder: Number(event.target.value) })}
               />
             </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <Label htmlFor={`${row.id}-points`}>Pontos</Label>
-                <Input
-                  id={`${row.id}-points`}
-                  type="number"
-                  inputMode="numeric"
-                  min={1}
-                  max={50}
-                  value={row.points}
-                  className="h-12 text-base"
-                  onChange={(event) => patch(row.id, { points: Number(event.target.value) })}
-                />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor={`${row.id}-order`}>Ordem</Label>
-                <Input
-                  id={`${row.id}-order`}
-                  type="number"
-                  inputMode="numeric"
-                  min={0}
-                  max={999}
-                  value={row.sortOrder}
-                  className="h-12 text-base"
-                  onChange={(event) => patch(row.id, { sortOrder: Number(event.target.value) })}
-                />
-              </div>
-            </div>
-            <p className="text-xs text-muted-foreground">{row.detail}</p>
           </li>
         ))}
       </ul>

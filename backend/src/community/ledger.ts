@@ -98,6 +98,7 @@ export async function grantAutomatic(input: {
   points: number;
   referenceKey: string;
   matchId?: string | null;
+  taskId?: string | null;
   occurredAt: Date;
   note?: string | null;
 }): Promise<"created" | "exists" | "skipped"> {
@@ -118,6 +119,7 @@ export async function grantAutomatic(input: {
         referenceKey: input.referenceKey,
         automatic: true,
         matchId: input.matchId ?? null,
+        taskId: input.taskId ?? null,
         occurredAt: input.occurredAt,
         note: input.note ?? null,
       },

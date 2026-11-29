@@ -14,6 +14,7 @@ import {
   parseCatalogBody,
   parseMatchTaskMarks,
   parseMonthTaskBody,
+  planScoreRehome,
   prepareMatchTaskMarks,
   prepareMonthTask,
   withTaskRules,
@@ -103,12 +104,17 @@ describe("escala padrão das tarefas", () => {
       new URL("../../prisma/migrations/20261129120000_community_tasks/migration.sql", import.meta.url),
       "utf8",
     );
+    const unify = readFileSync(
+      new URL("../../prisma/migrations/20261129193000_unify_community_scores/migration.sql", import.meta.url),
+      "utf8",
+    );
     expect(sql).toContain("ON CONFLICT (\"code\") DO NOTHING");
     for (const seed of COMMUNITY_TASK_SEEDS) {
       expect(sql).toContain(`'${seed.code}'`);
-      expect(sql).toContain(`'${seed.name}'`);
       expect(sql).toContain(`,\n    ${seed.points},\n`);
     }
+    expect(unify).toContain("'Ajudar com o material'");
+    expect(unify).not.toMatch(/SET\s+"points"/i);
     expect(missingTaskSeeds(["fetch_ball"]).map((seed) => seed.code)).not.toContain("fetch_ball");
     expect(missingTaskSeeds([]).map((seed) => seed.code)).toContain("sponsor");
   });
@@ -428,8 +434,37 @@ describe("ranking e como funciona", () => {
     expect(rules.find((rule) => rule.id === "no_show")?.pointsLabel).toBe("-3");
     const tasks = rules.filter((rule) => rule.id.startsWith("task:"));
     expect(tasks.map((rule) => rule.id)).not.toContain("task:water");
-    expect(tasks[0]?.id).toBe("task:fetch_ball");
+    expect(tasks[0]?.id).toBe("task:store_gear");
+    expect(tasks[0]?.label).toBe("Ajudar com o material");
     expect(tasks.at(-1)?.pointsLabel).toBe("+12");
     expect(tasks).toHaveLength(COMMUNITY_TASK_SEEDS.length - 1);
+    expect(rules.find((rule) => rule.id === "help")).toBeUndefined();
+    expect(rules.find((rule) => rule.id === "referral")).toBeUndefined();
+  });
+});
+
+describe("unificação sem mudar o ranking", () => {
+  it("move ajuda e indicação para a tarefa nova e conserva os pontos", () => {
+    const entries = [
+      { id: "1", kind: "help", points: 1, taskCode: null },
+      { id: "2", kind: "task", points: 2, taskCode: "fetch_ball" },
+      { id: "3", kind: "task", points: 2, taskCode: "water" },
+      { id: "4", kind: "referral", points: 3, taskCode: null },
+      { id: "5", kind: "task", points: 6, taskCode: "paying_guest" },
+      { id: "6", kind: "on_time", points: 1, taskCode: null },
+      { id: "7", kind: "task", points: 12, taskCode: "sponsor" },
+    ];
+    const moves = planScoreRehome(entries);
+    const moved = new Map(moves.map((move) => [move.id, move]));
+    expect(moved.get("1")).toMatchObject({ toTaskCode: "store_gear", points: 1 });
+    expect(moved.get("2")).toMatchObject({ toTaskCode: "store_gear", points: 2 });
+    expect(moved.get("3")).toMatchObject({ toTaskCode: "store_gear", points: 2 });
+    expect(moved.get("4")).toMatchObject({ toTaskCode: "paying_guest", points: 3 });
+    expect(moved.has("5")).toBe(false);
+    expect(moved.has("6")).toBe(false);
+    expect(moved.has("7")).toBe(false);
+    const before = entries.reduce((sum, entry) => sum + entry.points, 0);
+    const after = entries.reduce((sum, entry) => sum + (moved.get(entry.id)?.points ?? entry.points), 0);
+    expect(after).toBe(before);
   });
 });
