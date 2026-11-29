@@ -29,7 +29,7 @@ import { formatZodError, isZodError } from "./core/zod-errors.js";
 
 const app = Fastify({
   logger: true,
-  // Só o proxy privado (Render ou localhost). O cliente não forja o IP do limite.
+  // Proxy privado ou borda da Cloudflare. Cliente direto não forja o IP do limite.
   trustProxy: trustedProxySetting(),
 });
 

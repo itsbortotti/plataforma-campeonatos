@@ -28,4 +28,30 @@ describe("proxy confiável", () => {
     expect(response.json()).toEqual({ ip: "198.51.100.20" });
     await app.close();
   });
+
+  it("passa do salto público da Cloudflare e ignora o IP forjado à esquerda", async () => {
+    const app = Fastify({ trustProxy: trustedProxySetting({}) });
+    app.get("/", (request) => ({ ip: request.ip }));
+    const response = await app.inject({
+      method: "GET",
+      url: "/",
+      remoteAddress: "10.0.0.5",
+      headers: { "x-forwarded-for": "9.9.9.9, 198.51.100.20, 104.16.0.1" },
+    });
+    expect(response.json()).toEqual({ ip: "198.51.100.20" });
+    await app.close();
+  });
+
+  it("aceita a Cloudflare como proxy imediato, inclusive em IPv4 mapeado", async () => {
+    const app = Fastify({ trustProxy: trustedProxySetting({}) });
+    app.get("/", (request) => ({ ip: request.ip }));
+    const response = await app.inject({
+      method: "GET",
+      url: "/",
+      remoteAddress: "::ffff:104.16.0.1",
+      headers: { "x-forwarded-for": "198.51.100.20" },
+    });
+    expect(response.json()).toEqual({ ip: "198.51.100.20" });
+    await app.close();
+  });
 });
