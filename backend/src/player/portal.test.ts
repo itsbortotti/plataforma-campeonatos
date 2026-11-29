@@ -8,6 +8,7 @@ import {
 import {
   isCollectibleAsaasPayment,
   monthReserveId,
+  monthSlotOf,
   planMonthCharge,
 } from "../billing/month-plan.js";
 import { playerLoginRateLimitKey } from "../services/login-rate-limit.js";
@@ -72,6 +73,13 @@ describe("cobrança do mês", () => {
     expect(isCollectibleAsaasPayment("manual_abc")).toBe(false);
     expect(isCollectibleAsaasPayment("waive_abc")).toBe(false);
     expect(isCollectibleAsaasPayment(monthReserveId("bill", "2026-11"))).toBe(false);
+  });
+
+  it("mantém o mês isento depois que a fatura cancelada chega do webhook", () => {
+    expect(
+      monthSlotOf([{ status: "canceled", waivedAt: new Date("2026-11-01") }]),
+    ).toBe("waived");
+    expect(monthSlotOf([{ status: "canceled", waivedAt: null }])).toBe("none");
   });
 });
 

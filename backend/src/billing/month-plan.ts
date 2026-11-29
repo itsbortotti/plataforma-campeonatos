@@ -1,5 +1,26 @@
 export type MonthChargeExisting = "none" | "open" | "paid" | "waived" | "canceled";
 
+/** Isenção vale mesmo se o webhook já marcou a fatura como cancelada. */
+export function monthSlotOf(
+  charges: Array<{ status: string; waivedAt: Date | null }>,
+): MonthChargeExisting {
+  if (charges.some((charge) => charge.waivedAt)) return "waived";
+  const live = charges.filter(
+    (charge) => charge.status !== "canceled" && charge.status !== "refunded",
+  );
+  if (
+    live.some(
+      (charge) => charge.status === "received" || charge.status === "confirmed",
+    )
+  ) {
+    return "paid";
+  }
+  if (live.some((charge) => charge.status === "pending" || charge.status === "overdue")) {
+    return "open";
+  }
+  return "none";
+}
+
 const LOCAL_PAYMENT_PREFIXES = ["manual_", "waive_", "reserve:"];
 
 /** Cobrança que ainda pode ser paga no Asaas. Reservas e baixas locais não. */

@@ -799,21 +799,10 @@ export async function closeCommunityMonth(actor: Actor, monthKey: string) {
   }
   const prizeMonth = nextMonthKey(monthKey);
   const now = new Date();
-  const openPreview = await prisma.billingCharge.findFirst({
-    where: {
-      kind: "subscription",
-      referenceMonth: prizeMonth,
-      waivedAt: null,
-      status: { in: ["pending", "overdue"] },
-      playerBilling: { playerId: leader.playerId },
-    },
-    orderBy: { dueDate: "asc" },
-    select: { asaasPaymentId: true },
-  });
-  if (openPreview) await cancelCollectiblePayment(openPreview.asaasPaymentId);
 
+  let closed;
   try {
-    return await prisma.$transaction(async (tx) => {
+    closed = await prisma.$transaction(async (tx) => {
       const openCharge = await tx.billingCharge.findFirst({
         where: {
           kind: "subscription",
@@ -892,6 +881,24 @@ export async function closeCommunityMonth(actor: Actor, monthKey: string) {
     }
     throw error;
   }
+
+  if (closed.waived && closed.billingChargeId) {
+    const charge = await prisma.billingCharge.findUnique({
+      where: { id: closed.billingChargeId },
+      select: { asaasPaymentId: true },
+    });
+    if (charge) {
+      try {
+        await cancelCollectiblePayment(charge.asaasPaymentId);
+      } catch {
+        throw new CommunityError(
+          502,
+          "O mês foi fechado e a isenção ficou gravada, mas a fatura no Asaas não foi cancelada. Use Isentar de novo.",
+        );
+      }
+    }
+  }
+  return closed;
 }
 
 export async function playerIdForUser(userId: string): Promise<string | null> {

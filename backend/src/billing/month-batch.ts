@@ -16,6 +16,7 @@ import {
 import {
   isCollectibleAsaasPayment,
   monthReserveId,
+  monthSlotOf,
   planMonthCharge,
   type MonthChargeExisting,
 } from "./month-plan.js";
@@ -47,19 +48,25 @@ async function claimMonthSlot(input: {
   month: string;
   valueCents: number;
   dueDate: string;
-}): Promise<{ chargeId: string; reserveId: string } | "busy"> {
+}): Promise<{ chargeId: string; reserveId: string } | "busy" | "waived"> {
   const reserveId = monthReserveId(input.billingId, input.month);
-  const live = await prisma.billingCharge.findFirst({
+  const rows = await prisma.billingCharge.findMany({
     where: {
       playerBillingId: input.billingId,
       kind: "subscription",
       referenceMonth: input.month,
-      status: { notIn: ["canceled", "refunded"] },
+      OR: [
+        { waivedAt: { not: null } },
+        { status: { notIn: ["canceled", "refunded"] } },
+      ],
     },
   });
-  if (live && live.asaasPaymentId !== reserveId && !live.asaasPaymentId.startsWith(`${reserveId}:claim:`)) {
-    return "busy";
-  }
+  if (rows.some((row) => row.waivedAt)) return "waived";
+  const live = rows[0] ?? null;
+  const reservation =
+    live !== null &&
+    (live.asaasPaymentId === reserveId || live.asaasPaymentId.startsWith(`${reserveId}:claim:`));
+  if (live && !reservation) return "busy";
   if (!live) {
     try {
       const created = await prisma.billingCharge.create({
@@ -82,13 +89,12 @@ async function claimMonthSlot(input: {
     }
   }
   const staleBefore = new Date(Date.now() - STALE_RESERVE_MS);
-  if (live.createdAt > staleBefore) return "busy";
+  if (live.updatedAt > staleBefore) return "busy";
   const claimId = `${reserveId}:claim:${randomUUID()}`;
   const claimed = await prisma.billingCharge.updateMany({
     where: {
       id: live.id,
-      asaasPaymentId: reserveId,
-      createdAt: { lt: staleBefore },
+      asaasPaymentId: live.asaasPaymentId,
     },
     data: { asaasPaymentId: claimId },
   });
@@ -122,21 +128,7 @@ export async function cancelCollectiblePayment(paymentId: string) {
 }
 
 function existingOf(charges: ChargeRow[]): MonthChargeExisting {
-  const live = charges.filter((charge) => charge.status !== "canceled");
-  if (live.some((charge) => charge.waivedAt)) return "waived";
-  if (
-    live.some(
-      (charge) =>
-        !charge.waivedAt &&
-        (charge.status === "received" || charge.status === "confirmed"),
-    )
-  ) {
-    return "paid";
-  }
-  if (live.some((charge) => charge.status === "pending" || charge.status === "overdue")) {
-    return "open";
-  }
-  return "none";
+  return monthSlotOf(charges);
 }
 
 export async function generateMonthCharges(
@@ -219,12 +211,12 @@ export async function generateMonthCharges(
         valueCents: settings.monthlyAmountCents,
         dueDate,
       });
-      if (slot === "busy") {
+      if (slot === "busy" || slot === "waived") {
         items.push({
           playerId: player.id,
           name: player.name,
           outcome: "skipped",
-          message: "Já existe cobrança deste mês.",
+          message: slot === "waived" ? "Este mês está isento." : "Já existe cobrança deste mês.",
         });
         continue;
       }
@@ -274,6 +266,7 @@ export async function generateMonthCharges(
             if (!(error instanceof AsaasApiError)) throw error;
           }
         }
+        await releaseReservation(slot.chargeId, slot.reserveId);
         items.push({
           playerId: player.id,
           name: player.name,
@@ -349,16 +342,26 @@ export async function waivePlayerMonth(
   if (!billing) {
     billing = await prisma.playerBilling.create({ data: { playerId: player.id } });
   }
-  const existing = await prisma.billingCharge.findFirst({
+  const rows = await prisma.billingCharge.findMany({
     where: {
       playerBillingId: billing.id,
       kind: "subscription",
       referenceMonth: input.month,
-      status: { not: "canceled" },
     },
     orderBy: { dueDate: "desc" },
   });
+  const existing =
+    rows.find((row) => row.waivedAt) ??
+    rows.find((row) => row.status !== "canceled" && row.status !== "refunded") ??
+    null;
   if (existing?.waivedAt) {
+    if (
+      isCollectibleAsaasPayment(existing.asaasPaymentId) &&
+      existing.status !== "canceled" &&
+      existing.status !== "refunded"
+    ) {
+      await cancelCollectiblePayment(existing.asaasPaymentId);
+    }
     return { ok: true, already: true };
   }
   if (
@@ -374,11 +377,11 @@ export async function waivePlayerMonth(
   const now = new Date();
   const dueDay = String(Math.min(28, Math.max(1, settings.dueDay))).padStart(2, "0");
   if (existing) {
-    await cancelCollectiblePayment(existing.asaasPaymentId);
     await prisma.billingCharge.update({
       where: { id: existing.id },
       data: { waivedAt: now, waiverReason: reason, invoiceUrl: null },
     });
+    await cancelCollectiblePayment(existing.asaasPaymentId);
   } else {
     await prisma.billingCharge.create({
       data: {
