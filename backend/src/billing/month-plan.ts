@@ -33,6 +33,23 @@ export function monthReserveId(playerBillingId: string, month: string): string {
   return `reserve:${playerBillingId}:${month}`;
 }
 
+/** Mesma referência em toda tentativa, para achar a fatura se a resposta se perder. */
+export function monthPaymentReference(playerId: string, month: string): string {
+  return `sub:${playerId}:${month}`;
+}
+
+export function pickReusablePayment<
+  T extends { id?: string; deleted?: boolean | null; status?: string | null },
+>(payments: T[]): T | null {
+  for (const payment of payments) {
+    if (!payment.id || payment.deleted) continue;
+    const status = (payment.status ?? "").toUpperCase();
+    if (status.includes("REFUND") || status.includes("CHARGEBACK")) continue;
+    return payment;
+  }
+  return null;
+}
+
 export type MonthChargePlan =
   | { action: "skip"; reason: string }
   | { action: "create"; method: "PIX" | "CREDIT_CARD" };

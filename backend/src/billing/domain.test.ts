@@ -8,6 +8,7 @@ import {
   isValidCpf,
   mapAsaasChargeStatus,
   monthStatusOf,
+  playerIdFromExternalReference,
   reaisToCents,
   webhookTokenMatches,
 } from "./domain.js";
@@ -139,6 +140,13 @@ describe("status da cobrança", () => {
         today,
       ),
     ).toBe("waived");
+  });
+
+  it("reconhece o jogador na referência da mensalidade", () => {
+    const playerId = "11111111-1111-4111-8111-111111111111";
+    expect(playerIdFromExternalReference(playerId)).toBe(playerId);
+    expect(playerIdFromExternalReference(`sub:${playerId}:2026-11`)).toBe(playerId);
+    expect(playerIdFromExternalReference("fine:abc:def")).toBeNull();
   });
 
   it("marca pendente vencido como atrasado", () => {

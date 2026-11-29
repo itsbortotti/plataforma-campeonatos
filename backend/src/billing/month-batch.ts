@@ -3,7 +3,12 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "../core/prisma.js";
 import { writeAudit } from "../services/audit.js";
 import { nationalMobileDigits } from "../services/phone.js";
-import { AsaasApiError, createAsaasClient } from "./asaas-client.js";
+import {
+  AsaasApiError,
+  createAsaasClient,
+  type AsaasClient,
+  type AsaasPayment,
+} from "./asaas-client.js";
 import { readAsaasConfig } from "./asaas-config.js";
 import {
   centsToReais,
@@ -15,8 +20,10 @@ import {
 } from "./domain.js";
 import {
   isCollectibleAsaasPayment,
+  monthPaymentReference,
   monthReserveId,
   monthSlotOf,
+  pickReusablePayment,
   planMonthCharge,
   type MonthChargeExisting,
 } from "./month-plan.js";
@@ -106,6 +113,52 @@ async function releaseReservation(chargeId: string, reserveId: string) {
   await prisma.billingCharge.deleteMany({
     where: { id: chargeId, asaasPaymentId: reserveId },
   });
+}
+
+async function findReusableMonthPayment(
+  client: AsaasClient,
+  reference: string,
+): Promise<AsaasPayment | null> {
+  const listed = await client.listPayments({ externalReference: reference, limit: 10 });
+  return pickReusablePayment(listed.data ?? []);
+}
+
+async function keepReservedPayment(input: {
+  client: AsaasClient;
+  slot: { chargeId: string; reserveId: string };
+  payment: AsaasPayment;
+  playerId: string;
+  today: string;
+  createdHere: boolean;
+}): Promise<"saved" | "lost"> {
+  const swapped = await prisma.billingCharge.updateMany({
+    where: { id: input.slot.chargeId, asaasPaymentId: input.slot.reserveId },
+    data: { asaasPaymentId: input.payment.id },
+  });
+  if (swapped.count !== 1) {
+    if (input.createdHere && isCollectibleAsaasPayment(input.payment.id)) {
+      try {
+        await input.client.deletePayment(input.payment.id);
+      } catch (error) {
+        if (!(error instanceof AsaasApiError)) throw error;
+      }
+    }
+    await releaseReservation(input.slot.chargeId, input.slot.reserveId);
+    return "lost";
+  }
+  const repo = createPrismaBillingRepository();
+  await repo.upsertCharge(
+    chargeWriteFromPayment({
+      playerId: input.playerId,
+      kind: "subscription",
+      seasonId: null,
+      payment: input.payment,
+      today: input.today,
+    }),
+  );
+  const listed = await repo.listSubscriptionCharges(input.playerId);
+  await repo.setAccountStatus(input.playerId, deriveAccountStatus(listed, input.today));
+  return "saved";
 }
 
 /** Cancela a fatura no Asaas. Sem isso o Pix continua pagável depois da isenção. */
@@ -221,84 +274,111 @@ export async function generateMonthCharges(
         continue;
       }
 
+      const reference = monthPaymentReference(player.id, month);
       const base = {
         customer: ensured.customerId,
         value: centsToReais(settings.monthlyAmountCents),
         dueDate,
         description: `Mensalidade SFL ${month}`,
-        externalReference: player.id,
+        externalReference: reference,
       };
       let usedCard = false;
-      let payment;
+      let createdHere = false;
+      let payment = await findReusableMonthPayment(ensured.client, reference);
       try {
-      if (plan.method === "CREDIT_CARD" && billing.creditCardToken) {
-        try {
-          payment = await ensured.client.createPayment({
-            ...base,
-            billingType: "CREDIT_CARD",
-            creditCardToken: billing.creditCardToken,
-            remoteIp: remoteIp || "127.0.0.1",
-          });
-          usedCard = true;
-        } catch (error) {
-          if (!(error instanceof AsaasApiError)) throw error;
+        if (!payment && plan.method === "CREDIT_CARD" && billing.creditCardToken) {
+          try {
+            payment = await ensured.client.createPayment({
+              ...base,
+              billingType: "CREDIT_CARD",
+              creditCardToken: billing.creditCardToken,
+              remoteIp: remoteIp || "127.0.0.1",
+            });
+            createdHere = true;
+            usedCard = true;
+          } catch (error) {
+            if (!(error instanceof AsaasApiError)) throw error;
+            payment = await findReusableMonthPayment(ensured.client, reference);
+            if (payment) {
+              usedCard = payment.billingType === "CREDIT_CARD";
+            } else {
+              payment = await ensured.client.createPayment({
+                ...base,
+                billingType: "PIX",
+              });
+              createdHere = true;
+            }
+          }
+        } else if (!payment) {
           payment = await ensured.client.createPayment({
             ...base,
             billingType: "PIX",
           });
+          createdHere = true;
+        } else {
+          usedCard = payment.billingType === "CREDIT_CARD";
         }
-      } else {
-        payment = await ensured.client.createPayment({
-          ...base,
-          billingType: "PIX",
-        });
-      }
 
-      const swapped = await prisma.billingCharge.updateMany({
-        where: { id: slot.chargeId, asaasPaymentId: slot.reserveId },
-        data: { asaasPaymentId: payment.id },
-      });
-      if (swapped.count !== 1) {
-        if (isCollectibleAsaasPayment(payment.id)) {
-          try {
-            await ensured.client.deletePayment(payment.id);
-          } catch (error) {
-            if (!(error instanceof AsaasApiError)) throw error;
-          }
+        const saved = await keepReservedPayment({
+          client: ensured.client,
+          slot,
+          payment,
+          playerId: player.id,
+          today,
+          createdHere,
+        });
+        if (saved === "lost") {
+          items.push({
+            playerId: player.id,
+            name: player.name,
+            outcome: "skipped",
+            message: "Já existe cobrança deste mês.",
+          });
+          continue;
         }
-        await releaseReservation(slot.chargeId, slot.reserveId);
         items.push({
           playerId: player.id,
           name: player.name,
-          outcome: "skipped",
-          message: "Já existe cobrança deste mês.",
+          outcome: "created",
+          message: usedCard
+            ? "Cobrança no cartão salvo."
+            : plan.method === "CREDIT_CARD"
+              ? "O cartão não passou. Cobrança gerada no Pix."
+              : "Cobrança Pix gerada.",
         });
-        continue;
-      }
-      const repo = createPrismaBillingRepository();
-      await repo.upsertCharge(
-        chargeWriteFromPayment({
-          playerId: player.id,
-          kind: "subscription",
-          seasonId: null,
-          payment,
-          today,
-        }),
-      );
-      const listed = await repo.listSubscriptionCharges(player.id);
-      await repo.setAccountStatus(player.id, deriveAccountStatus(listed, today));
-      items.push({
-        playerId: player.id,
-        name: player.name,
-        outcome: "created",
-        message: usedCard
-          ? "Cobrança no cartão salvo."
-          : plan.method === "CREDIT_CARD"
-            ? "O cartão não passou. Cobrança gerada no Pix."
-            : "Cobrança Pix gerada.",
-      });
       } catch (error) {
-        await releaseReservation(slot.chargeId, slot.reserveId);
+        let recovered: AsaasPayment | null = null;
+        let lookupFailed = false;
+        try {
+          recovered = await findReusableMonthPayment(ensured.client, reference);
+        } catch {
+          lookupFailed = true;
+        }
+        if (recovered) {
+          const saved = await keepReservedPayment({
+            client: ensured.client,
+            slot,
+            payment: recovered,
+            playerId: player.id,
+            today,
+            createdHere: false,
+          });
+          if (saved === "saved") {
+            items.push({
+              playerId: player.id,
+              name: player.name,
+              outcome: "created",
+              message:
+                recovered.billingType === "CREDIT_CARD"
+                  ? "Cobrança no cartão salvo."
+                  : "Cobrança Pix gerada.",
+            });
+            continue;
+          }
+        }
+        if (error instanceof AsaasApiError && !lookupFailed && !recovered) {
+          await releaseReservation(slot.chargeId, slot.reserveId);
+        }
         throw error;
       }
     } catch (error) {

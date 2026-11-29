@@ -109,7 +109,12 @@ export function createPrismaBillingRepository(): BillingRepository {
 
       const existing = await prisma.billingCharge.findUnique({
         where: { asaasPaymentId: input.asaasPaymentId },
+        include: { playerBilling: { select: { playerId: true } } },
       });
+      const paidIncoming = input.status === "received" || input.status === "confirmed";
+      if (existing?.waivedAt && !paidIncoming) {
+        return snapshotFrom(existing);
+      }
       const valueCents =
         input.valueCents > 0 ? input.valueCents : (existing?.valueCents ?? 0);
       const data = {
@@ -125,6 +130,9 @@ export function createPrismaBillingRepository(): BillingRepository {
         bankSlipUrl: input.bankSlipUrl,
         externalReference: input.externalReference ?? existing?.externalReference,
         seasonId: input.seasonId ?? existing?.seasonId ?? null,
+        ...(existing?.waivedAt && paidIncoming
+          ? { waivedAt: null, waiverReason: null }
+          : {}),
       };
 
       const row = existing

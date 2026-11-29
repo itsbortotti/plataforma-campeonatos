@@ -64,4 +64,14 @@ describe("createAsaasClient", () => {
     const [url] = fetchImpl.mock.calls[0] as unknown as [string];
     expect(url).toBe("https://api.asaas.com/v3/subscriptions");
   });
+
+  it("lista cobranças pela referência do mês", async () => {
+    const fetchImpl = mockFetch(200, { data: [] });
+    const client = createAsaasClient(config, fetchImpl as unknown as typeof fetch);
+    await client.listPayments({ externalReference: "sub:player:2026-11", limit: 10 });
+    const [url] = fetchImpl.mock.calls[0] as unknown as [string];
+    expect(url).toBe(
+      "https://api-sandbox.asaas.com/v3/payments?externalReference=sub%3Aplayer%3A2026-11&limit=10",
+    );
+  });
 });

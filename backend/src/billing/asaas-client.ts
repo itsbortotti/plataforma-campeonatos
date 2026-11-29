@@ -124,6 +124,12 @@ export function createAsaasClient(
     createPayment(body: Record<string, unknown>) {
       return request<AsaasPayment>("POST", "/payments", body);
     },
+    listPayments(query: { externalReference?: string; limit?: number }) {
+      const params = new URLSearchParams();
+      if (query.externalReference) params.set("externalReference", query.externalReference);
+      if (query.limit) params.set("limit", String(query.limit));
+      return request<AsaasList<AsaasPayment>>("GET", `/payments?${params.toString()}`);
+    },
     deletePayment(id: string) {
       return request<{ deleted?: boolean; id?: string }>(
         "DELETE",

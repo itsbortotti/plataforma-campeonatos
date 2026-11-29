@@ -250,6 +250,8 @@ export function playerIdFromExternalReference(
 ): string | null {
   if (!value) return null;
   if (UUID_RE.test(value)) return value;
+  const monthCharge = /^sub:([0-9a-f-]{36}):\d{4}-\d{2}$/i.exec(value);
+  if (monthCharge && UUID_RE.test(monthCharge[1] ?? "")) return monthCharge[1] ?? null;
   return null;
 }
 

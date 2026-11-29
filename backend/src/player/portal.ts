@@ -456,7 +456,7 @@ export async function listPlayerCharges(playerId: string) {
         valueCents: charge.valueCents,
         dueDate: dateKey(charge.dueDate),
         status,
-        invoiceUrl: charge.invoiceUrl,
+        invoiceUrl: charge.waivedAt ? null : charge.invoiceUrl,
         paidAt: charge.paidAt?.toISOString() ?? null,
         canPay:
           !charge.waivedAt &&
