@@ -3,6 +3,7 @@ import { Prisma, type BillingMethod as PrismaBillingMethod } from "@prisma/clien
 import { prisma } from "../core/prisma.js";
 import { writeAudit } from "../services/audit.js";
 import { readAsaasConfig, type AsaasConfig } from "./asaas-config.js";
+import { billingOverviewPlayerWhere } from "./overview-scope.js";
 import { AsaasApiError, createAsaasClient, type AsaasPayment } from "./asaas-client.js";
 import {
   buildCustomerPayload,
@@ -749,7 +750,7 @@ export async function getBillingOverview(input: {
   const seasonId = input.seasonId || null;
 
   const players = await prisma.player.findMany({
-    where: { isActive: true },
+    where: billingOverviewPlayerWhere(input.month),
     orderBy: [{ name: "asc" }],
     select: {
       id: true,

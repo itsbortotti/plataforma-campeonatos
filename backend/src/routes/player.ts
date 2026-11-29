@@ -4,15 +4,18 @@ import { isZodError } from "../core/zod-errors.js";
 import { AsaasApiError } from "../billing/asaas-client.js";
 import { BillingError } from "../billing/service.js";
 import { requireAdmin } from "../core/auth.js";
+import { enforceAdminCapability } from "../services/admin-access.js";
 import { writeAudit } from "../services/audit.js";
 import { playerLoginRateLimitKey } from "../services/login-rate-limit.js";
 import { PlayerContactError } from "../services/player-contact.js";
+import { loginWithPassword, registerPlayer } from "../player/accounts.js";
 import {
   choosePix,
   consumeAccessLink,
   createPlayerAccessLink,
   createPlayerInterest,
   createPlayerStoreOrder,
+  getPlayerHomeSummary,
   getPlayerProfile,
   listPlayerCharges,
   listPlayerStore,
@@ -21,9 +24,7 @@ import {
   PlayerPortalError,
   savePlayerCard,
   setAutoCharge,
-  startPhoneLogin,
   updatePlayerProfile,
-  verifyPhoneLogin,
 } from "../player/portal.js";
 import { clearPlayerCookie, requirePlayer, setPlayerCookie } from "../player/session.js";
 
@@ -44,12 +45,9 @@ function sendError(reply: FastifyReply, error: unknown) {
 const loginLimit = {
   config: {
     rateLimit: {
-      max: 5,
+      max: 20,
       timeWindow: 15 * 60 * 1000,
-      keyGenerator: (request: { ip: string; body?: unknown }) => {
-        const body = (request.body ?? {}) as { phone?: unknown };
-        return playerLoginRateLimitKey(request.ip, body.phone);
-      },
+      keyGenerator: (request: { ip: string }) => playerLoginRateLimitKey(request.ip, "ip"),
       errorResponseBuilder: () => ({
         statusCode: 429,
         error: "Muitas tentativas. Espere alguns minutos e tente de novo.",
@@ -59,30 +57,55 @@ const loginLimit = {
 };
 
 export async function playerRoutes(app: FastifyInstance) {
-  app.post("/api/player/login/start", loginLimit, async (request, reply) => {
+  app.post("/api/player/register", loginLimit, async (request, reply) => {
     try {
-      const body = z.object({ phone: z.string().min(8).max(20) }).parse(request.body);
-      return await startPhoneLogin(body.phone);
+      const body = z
+        .object({
+          name: z.string().min(2).max(120),
+          phone: z.string().min(8).max(20),
+          cpf: z.string().min(11).max(18),
+          email: z.string().email().max(160),
+        })
+        .parse(request.body);
+      return reply.code(201).send(await registerPlayer(body));
     } catch (error) {
+      if (isZodError(error)) {
+        return reply.code(400).send({ error: "Confira nome, celular, CPF e e-mail." });
+      }
       return sendError(reply, error);
     }
   });
 
-  app.post("/api/player/login/verify", loginLimit, async (request, reply) => {
+  app.post("/api/player/login", loginLimit, async (request, reply) => {
     try {
       const body = z
-        .object({ phone: z.string().min(8).max(20), code: z.string().min(4).max(8) })
+        .object({
+          email: z.string().min(3).max(160),
+          password: z.string().min(8).max(20),
+        })
         .parse(request.body);
-      const playerId = await verifyPhoneLogin(body.phone, body.code);
-      const token = await reply.jwtSign(
-        { sub: playerId, typ: "player" },
-        { expiresIn: "30d" },
-      );
+      const playerId = await loginWithPassword(body.email, body.password, request.ip);
+      const token = await reply.jwtSign({ sub: playerId, typ: "player" }, { expiresIn: "30d" });
       setPlayerCookie(reply, token);
       return { ok: true };
     } catch (error) {
+      if (isZodError(error)) {
+        return reply.code(401).send({ error: "E-mail ou senha incorretos." });
+      }
       return sendError(reply, error);
     }
+  });
+
+  app.post("/api/player/login/start", async (_request, reply) => {
+    return reply.code(410).send({
+      error: "O acesso é com e-mail e senha. A senha é o celular, só os números.",
+    });
+  });
+
+  app.post("/api/player/login/verify", async (_request, reply) => {
+    return reply.code(410).send({
+      error: "O acesso é com e-mail e senha. A senha é o celular, só os números.",
+    });
   });
 
   app.post("/api/player/login/magic", {
@@ -115,6 +138,16 @@ export async function playerRoutes(app: FastifyInstance) {
   app.post("/api/player/logout", async (_request, reply) => {
     clearPlayerCookie(reply);
     return { ok: true };
+  });
+
+  app.get("/api/player/summary", async (request, reply) => {
+    const player = await requirePlayer(request, reply);
+    if (!player) return;
+    try {
+      return await getPlayerHomeSummary(player.id);
+    } catch (error) {
+      return sendError(reply, error);
+    }
   });
 
   app.get("/api/player/me", async (request, reply) => {
@@ -274,6 +307,7 @@ export async function playerRoutes(app: FastifyInstance) {
   app.post("/api/admin/players/:id/access-link", async (request, reply) => {
     const admin = await requireAdmin(request, reply);
     if (!admin) return;
+    if (!(await enforceAdminCapability(admin, request, reply))) return;
     try {
       const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
       const created = await createPlayerAccessLink(id, admin.id);

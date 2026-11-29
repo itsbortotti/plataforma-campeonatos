@@ -7,7 +7,9 @@ import {
   dueDateKickoffCutoff,
   entryInMonth,
   helpChoiceAllowed,
+  monthChips,
   monthKeyOf,
+  monthLabel,
   monthWindow,
   nextMonthKey,
   paidBeforeNextRound,
@@ -175,5 +177,13 @@ describe("histórico", () => {
     expect(board.history[0]?.closed).toBe(true);
     expect(board.history[1]?.provisional).toBe(true);
     expect(board.history[1]?.championName).toBe("Ana");
+    expect(monthLabel("2026-11")).toBe("novembro de 2026".replace(/^n/, "N"));
+    expect(monthLabel("2026-11")).not.toMatch(/De/);
+    const chips = monthChips(
+      { month: board.month, monthLabel: board.monthLabel },
+      board.history,
+    );
+    expect(new Set(chips.map((item) => item.month)).size).toBe(chips.length);
+    expect(chips.filter((item) => item.month === "2026-11")).toHaveLength(1);
   });
 });

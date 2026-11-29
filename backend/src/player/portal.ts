@@ -149,9 +149,12 @@ export async function consumeAccessLink(rawToken: string) {
   }
   const player = await prisma.player.findUnique({
     where: { id: link.playerId },
-    select: { id: true, isActive: true },
+    select: { id: true, isActive: true, registrationStatus: true },
   });
   if (!player?.isActive) throw new PlayerPortalError(401, BAD_LINK);
+  if (player.registrationStatus !== "approved") {
+    throw new PlayerPortalError(403, "Seu cadastro está aguardando aprovação do admin.");
+  }
   await prisma.playerAccessLink.update({
     where: { id: link.id },
     data: { usedAt: now },
@@ -221,6 +224,8 @@ export async function getPlayerProfile(playerId: string) {
       nickname: true,
       phone: true,
       email: true,
+      cpf: true,
+      feeType: true,
       billing: {
         select: {
           billingType: true,
@@ -240,7 +245,9 @@ export async function getPlayerProfile(playerId: string) {
     nickname: player.nickname,
     phone: player.phone,
     email: player.email,
+    feeType: player.feeType,
     ...paymentView(player.billing),
+    cpf: player.billing?.cpf || player.cpf,
   };
 }
 
@@ -248,7 +255,8 @@ export async function updatePlayerProfile(
   playerId: string,
   input: { name?: string; phone?: string; email?: string | null; cpf?: string | null },
 ) {
-  const data: { name?: string; phone?: string; email?: string | null } = {};
+  const data: { name?: string; phone?: string; email?: string | null; cpf?: string | null } = {};
+  let nextCpf: string | null | undefined;
   if (input.name !== undefined) data.name = requirePlayerName(input.name);
   if (input.phone !== undefined) {
     const phone = normalizeBrazilMobile(input.phone);
@@ -265,8 +273,9 @@ export async function updatePlayerProfile(
   }
   if (input.email !== undefined) {
     const email = input.email?.trim().toLowerCase() ?? "";
-    if (!email) data.email = null;
-    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    if (!email) {
+      throw new PlayerPortalError(400, "O e-mail é o login. Para trocar, fale com o admin.");
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       throw new PlayerPortalError(400, "E-mail inválido.");
     } else data.email = email;
   }
@@ -275,19 +284,41 @@ export async function updatePlayerProfile(
     if (digits && !isValidCpf(digits)) {
       throw new PlayerPortalError(400, "CPF inválido.");
     }
-    await prisma.playerBilling.upsert({
-      where: { playerId },
-      create: { playerId, cpf: digits || null },
-      update: { cpf: digits || null },
-    });
+    nextCpf = digits || null;
+    if (nextCpf) {
+      const [otherPlayer, otherBilling] = await Promise.all([
+        prisma.player.findFirst({
+          where: { cpf: nextCpf, NOT: { id: playerId } },
+          select: { id: true },
+        }),
+        prisma.playerBilling.findFirst({
+          where: { cpf: nextCpf, NOT: { playerId } },
+          select: { id: true },
+        }),
+      ]);
+      if (otherPlayer || otherBilling) {
+        throw new PlayerPortalError(409, "Este CPF já está cadastrado.");
+      }
+    }
+    data.cpf = nextCpf;
   }
   try {
     await prisma.player.update({ where: { id: playerId }, data });
   } catch (error) {
-    if (error instanceof Error && error.message.includes("phone")) {
-      throw new PlayerPortalError(400, "Este celular já está em outro jogador.");
+    if (error && typeof error === "object" && "code" in error && error.code === "P2002") {
+      const target = String((error as { meta?: { target?: unknown } }).meta?.target ?? "");
+      if (target.includes("email")) throw new PlayerPortalError(409, "Este e-mail já está cadastrado.");
+      if (target.includes("cpf")) throw new PlayerPortalError(409, "Este CPF já está cadastrado.");
+      throw new PlayerPortalError(409, "Este celular já está em outro jogador.");
     }
     throw error;
+  }
+  if (nextCpf !== undefined) {
+    await prisma.playerBilling.upsert({
+      where: { playerId },
+      create: { playerId, cpf: nextCpf },
+      update: { cpf: nextCpf },
+    });
   }
   return getPlayerProfile(playerId);
 }
@@ -809,4 +840,90 @@ export async function createPlayerInterest(
     select: { id: true },
   });
   return created;
+}
+
+export async function getPlayerHomeSummary(playerId: string) {
+  const player = await prisma.player.findUnique({
+    where: { id: playerId },
+    select: { id: true, feeType: true },
+  });
+  if (!player) throw new PlayerPortalError(404, "Jogador não encontrado.");
+
+  const roster = await prisma.seasonRoster.findFirst({
+    where: { playerId, season: { isCurrent: true } },
+    select: {
+      teamId: true,
+      seasonId: true,
+      season: { select: { competition: { select: { yellowCardLimit: true } } } },
+    },
+  });
+
+  let nextMatch: {
+    id: string;
+    round: number;
+    date: string;
+    hasKickoffTime: boolean;
+    venue: string;
+    home: string;
+    away: string;
+  } | null = null;
+
+  const limit = roster?.season.competition.yellowCardLimit ?? 3;
+  let yellowCards = 0;
+  let suspended = false;
+
+  if (roster?.teamId) {
+    const match = await prisma.match.findFirst({
+      where: {
+        seasonId: roster.seasonId,
+        status: { in: ["scheduled", "lineups_set"] },
+        OR: [{ homeTeamId: roster.teamId }, { awayTeamId: roster.teamId }],
+      },
+      orderBy: [{ round: "asc" }, { date: "asc" }],
+      include: { homeTeam: true, awayTeam: true },
+    });
+    if (match) {
+      nextMatch = {
+        id: match.id,
+        round: match.round,
+        date: match.date.toISOString(),
+        hasKickoffTime: match.hasKickoffTime,
+        venue: match.venue,
+        home: match.homeTeam.shortName,
+        away: match.awayTeam.shortName,
+      };
+      const { getSuspensionsForMatch } = await import("../services/suspensions.js");
+      const suspensions = await getSuspensionsForMatch(match.id);
+      suspended = suspensions.some((row) => row.playerId === playerId);
+    }
+    const { getSeasonDiscipline } = await import("../services/discipline.js");
+    const board = await getSeasonDiscipline(roster.seasonId);
+    yellowCards = board?.rows.find((row) => row.playerId === playerId)?.yellowCards ?? 0;
+    if ((board?.rows.find((row) => row.playerId === playerId)?.gamesRemaining ?? 0) > 0) {
+      suspended = true;
+    }
+  }
+
+  const metrics = await playerMetrics(playerId);
+  let fee: { monthLabel: string; status: string } | null = null;
+  if (player.feeType === "mensalista") {
+    const charges = await listPlayerCharges(playerId);
+    const current = charges.charges.find((charge) => charge.month === metrics.community.month) ?? null;
+    fee = {
+      monthLabel: metrics.community.monthLabel,
+      status: current?.status ?? "none",
+    };
+  }
+
+  return {
+    nextMatch,
+    discipline: {
+      suspended,
+      yellowCards,
+      yellowLimit: limit,
+      label: suspended ? "Suspenso no próximo jogo" : `${yellowCards} de ${limit} amarelos`,
+    },
+    fee,
+    community: metrics.community,
+  };
 }

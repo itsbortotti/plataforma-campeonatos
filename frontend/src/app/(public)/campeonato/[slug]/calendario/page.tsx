@@ -13,6 +13,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { formatMatchWhen } from "@/lib/format-date";
 import { cn } from "@/lib/utils";
 import { pageMetadata } from "@/lib/seo";
+import { CompetitionMenu } from "@/components/CompetitionMenu";
 
 export async function generateMetadata({
   params,
@@ -108,6 +109,7 @@ export default async function CompetitionCalendarioPage({
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-6 sm:py-10 space-y-4 sm:space-y-6">
+      <CompetitionMenu slug={slug} current="calendario" />
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-2xl sm:text-3xl font-black tracking-tight">
@@ -125,7 +127,7 @@ export default async function CompetitionCalendarioPage({
           )}
         >
           <ArrowUpDown className="h-3.5 w-3.5 mr-1.5" />
-          {desc ? "Mais antigos primeiro" : "Mais recentes primeiro"}
+          {desc ? "Mais recentes primeiro" : "Mais antigos primeiro"}
         </Link>
       </div>
 

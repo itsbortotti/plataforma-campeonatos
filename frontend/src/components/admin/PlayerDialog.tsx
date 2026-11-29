@@ -383,12 +383,12 @@ export function PlayerDialog({
               onChange={(event) => setPhone(maskBrazilMobile(event.target.value))}
             />
             <p className="text-[10px] text-muted-foreground">
-              Obrigatório. É o celular usado para cobrar e para o jogador entrar no portal.
+              Obrigatório. A senha do portal é este celular, só os números, com DDD.
             </p>
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="email">E-mail (opcional)</Label>
+            <Label htmlFor="email">E-mail</Label>
             <Input
               id="email"
               name="email"
@@ -398,13 +398,28 @@ export function PlayerDialog({
               autoComplete="off"
             />
             <p className="text-[10px] text-muted-foreground">
-              Quando essa pessoa logar com Google usando esse email, a conta
-              dela é vinculada automaticamente ao jogador.
+              Sem e-mail o jogador não entra no portal. Complete aqui se o cadastro antigo não tiver.
               {player?.userId && (
                 <span className="block text-emerald-400 mt-0.5">
                   Conta já vinculada.
                 </span>
               )}
+            </p>
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="feeType">Tipo</Label>
+            <select
+              id="feeType"
+              name="feeType"
+              defaultValue={player?.feeType ?? "mensalista"}
+              className="flex h-11 w-full rounded-md border border-input bg-background px-3 text-sm"
+            >
+              <option value="mensalista">Mensalista</option>
+              <option value="avulso">Avulso</option>
+            </select>
+            <p className="text-[10px] text-muted-foreground">
+              Só o mensalista entra na geração da mensalidade do mês.
             </p>
           </div>
 

@@ -3,6 +3,8 @@ import { redirect } from "next/navigation";
 import { apiGet } from "@/lib/api-server";
 import { getSeasons, getCurrentSeason } from "@/lib/queries";
 import { AdminSidebar, AdminMobileMenu } from "@/components/admin/AdminSidebar";
+import { AdminAccessGate } from "@/components/admin/AdminAccessGate";
+import type { AccessProfile } from "@/lib/access";
 import { AdminScopeSwitcher } from "@/components/admin/AdminScopeSwitcher";
 import { SeasonWorkspaceNav } from "@/components/admin/SeasonWorkspaceNav";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -16,11 +18,23 @@ export default async function AdminLayout({
   let me: {
     user: { role: string };
     memberships?: Array<{ role: string }>;
+    access?: AccessProfile;
   };
   try {
     me = await apiGet("/api/auth/me");
   } catch {
     redirect("/master/login");
+  }
+  const access: AccessProfile = me.access ?? {
+    unrestricted: me.user.role === "admin",
+    capabilities: [],
+  };
+  let pendingCount = 0;
+  try {
+    const queue = await apiGet<{ count: number }>("/api/admin/registrations");
+    pendingCount = queue.count;
+  } catch {
+    pendingCount = 0;
   }
 
   const memberships = me.memberships ?? [];
@@ -46,13 +60,13 @@ export default async function AdminLayout({
           />
         }
       >
-        <AdminSidebar />
+        <AdminSidebar access={access} pendingCount={pendingCount} />
       </Suspense>
       <div className="flex-1 min-w-0 flex flex-col overflow-auto md:h-screen">
         <header className="sticky top-0 z-40 border-b border-border/40 bg-background/90 backdrop-blur-xl">
           <div className="flex items-center gap-3 px-4 sm:px-6 py-3">
             <Suspense fallback={null}>
-              <AdminMobileMenu />
+              <AdminMobileMenu access={access} pendingCount={pendingCount} />
             </Suspense>
             <div className="min-w-0 flex-1">
               <Suspense fallback={null}>
@@ -69,12 +83,14 @@ export default async function AdminLayout({
           </div>
           <div className="px-4 sm:px-6">
             <Suspense fallback={null}>
-              <SeasonWorkspaceNav />
+              <SeasonWorkspaceNav access={access} />
             </Suspense>
           </div>
         </header>
         <main className="flex-1 p-4 sm:p-6 flex justify-center">
-          <div className="w-full max-w-7xl">{children}</div>
+          <div className="w-full max-w-7xl">
+            <AdminAccessGate access={access}>{children}</AdminAccessGate>
+          </div>
         </main>
       </div>
     </div>

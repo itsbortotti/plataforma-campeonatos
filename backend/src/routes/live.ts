@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { MatchHalf } from "@prisma/client";
 import { requireAdmin } from "../core/auth.js";
+import { enforceAdminCapability } from "../services/admin-access.js";
 import { prisma } from "../core/prisma.js";
 import { liveBus } from "../services/live-bus.js";
 
@@ -74,6 +75,7 @@ export async function liveRoutes(app: FastifyInstance) {
   app.patch("/api/admin/matches/:id/timer", async (request, reply) => {
     const admin = await requireAdmin(request, reply);
     if (!admin) return;
+    if (!(await enforceAdminCapability(admin, request, reply))) return;
     const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
     const body = z
       .object({

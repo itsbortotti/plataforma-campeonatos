@@ -113,11 +113,13 @@ function BoardView({ board }: { board: Board }) {
   const top = board.ranking.slice(0, 3);
   const months = [
     { month: board.month, monthLabel: board.monthLabel, current: true },
-    ...board.history.map((item) => ({
-      month: item.month,
-      monthLabel: item.monthLabel,
-      current: false,
-    })),
+    ...board.history
+      .filter((item) => item.month !== board.month)
+      .map((item) => ({
+        month: item.month,
+        monthLabel: item.monthLabel,
+        current: false,
+      })),
   ];
 
   return (
@@ -149,7 +151,7 @@ function BoardView({ board }: { board: Board }) {
       <section className="space-y-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h2 className="text-2xl font-black tracking-tight capitalize">{board.monthLabel}</h2>
+            <h2 className="text-2xl font-black tracking-tight">{board.monthLabel}</h2>
             <p className="text-sm text-muted-foreground">
               {board.closed
                 ? "Mês fechado."
@@ -245,7 +247,7 @@ function BoardView({ board }: { board: Board }) {
               .filter((item) => item.month < board.month)
               .map((item) => (
               <li key={item.month} className="rounded-2xl border border-border/50 p-4">
-                <Link href={`/comunidade?month=${item.month}`} className="font-semibold capitalize hover:underline">
+                <Link href={`/comunidade?month=${item.month}`} className="font-semibold hover:underline">
                   {item.monthLabel}
                 </Link>
                 <p className="mt-1 text-sm text-muted-foreground">

@@ -13,6 +13,7 @@ import {
 } from "../services/voting.js";
 import { liveBus } from "../services/live-bus.js";
 import { mapMatch, mapPlayer, mapTeam } from "../services/mappers.js";
+import { enforceTeamCapability } from "../services/admin-access.js";
 
 export async function captainRoutes(app: FastifyInstance) {
   app.get("/api/captain/voter-access", async (request, reply) => {
@@ -113,6 +114,9 @@ export async function captainRoutes(app: FastifyInstance) {
     if (!user) return;
     const info = await getCaptainInfo(user.id);
     if (!info) return reply.code(403).send({ error: "Não é capitão" });
+    if (!(await enforceTeamCapability(user, info.scopeRole, "team_lineup"))) {
+      return reply.code(403).send({ error: "Você não tem permissão para esta ação." });
+    }
 
     const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
     const match = await prisma.match.findUnique({ where: { id } });
@@ -191,6 +195,9 @@ export async function captainRoutes(app: FastifyInstance) {
     if (!user) return;
     const info = await getCaptainInfo(user.id);
     if (!info) return reply.code(403).send({ error: "Não é capitão" });
+    if (!(await enforceTeamCapability(user, info.scopeRole, "team_highlights"))) {
+      return reply.code(403).send({ error: "Você não tem permissão para esta ação." });
+    }
 
     const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
     const body = z
@@ -222,5 +229,52 @@ export async function captainRoutes(app: FastifyInstance) {
       });
     }
     return { ok: true };
+  });
+
+  app.get("/api/captain/matches/:id/absences", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    const info = await getCaptainInfo(user.id);
+    if (!info) return reply.code(403).send({ error: "Não é capitão" });
+    const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+    const match = await prisma.match.findUnique({
+      where: { id },
+      select: { id: true, seasonId: true, homeTeamId: true, awayTeamId: true },
+    });
+    if (!match || (match.homeTeamId !== info.teamId && match.awayTeamId !== info.teamId)) {
+      return reply.code(404).send({ error: "Partida inválida" });
+    }
+    const { getSuspensionsForMatch } = await import("../services/suspensions.js");
+    const { getSeasonDiscipline } = await import("../services/discipline.js");
+    const [suspensions, board, roster] = await Promise.all([
+      getSuspensionsForMatch(id),
+      getSeasonDiscipline(match.seasonId),
+      prisma.seasonRoster.findMany({
+        where: { seasonId: info.seasonId, teamId: info.teamId, player: { registrationStatus: "approved" } },
+        select: { playerId: true, player: { select: { nickname: true } } },
+      }),
+    ]);
+    const onTeam = new Set(roster.map((row) => row.playerId));
+    const names = new Map(roster.map((row) => [row.playerId, row.player.nickname]));
+    const limit = board?.yellowCardLimit ?? 3;
+    const suspended = suspensions
+      .filter((row) => onTeam.has(row.playerId))
+      .map((row) => ({
+        playerId: row.playerId,
+        nickname: names.get(row.playerId) ?? "Jogador",
+        reason: row.reason,
+        gamesRemaining: row.gamesRemaining,
+        detail: row.detail ?? null,
+      }));
+    const suspendedIds = new Set(suspended.map((row) => row.playerId));
+    const attention = (board?.rows ?? [])
+      .filter((row) => onTeam.has(row.playerId) && !suspendedIds.has(row.playerId) && row.yellowCards > 0)
+      .map((row) => ({
+        playerId: row.playerId,
+        nickname: row.player?.nickname ?? names.get(row.playerId) ?? "Jogador",
+        yellowCards: row.yellowCards,
+        yellowLimit: limit,
+      }));
+    return { suspended, attention, yellowLimit: limit };
   });
 }

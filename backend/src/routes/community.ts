@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { requireAdmin, requireUser, type AuthUser } from "../core/auth.js";
+import { enforceAdminCapability } from "../services/admin-access.js";
 import { writeAudit } from "../services/audit.js";
 import { getCaptainInfo } from "../services/captain.js";
 import { CommunityError } from "../community/ledger.js";
@@ -80,6 +81,7 @@ export async function communityRoutes(app: FastifyInstance) {
     if (!path.startsWith("/api/admin/community")) return;
     const user = await requireAdmin(request, reply);
     if (!user) return reply;
+    if (!(await enforceAdminCapability(user, request, reply))) return reply;
     (request as { adminUser?: AuthUser }).adminUser = user;
   });
 

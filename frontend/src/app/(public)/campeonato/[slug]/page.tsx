@@ -27,6 +27,7 @@ import { SeasonRealtimeRefresh } from "@/components/SeasonRealtimeRefresh";
 import { VenueLink } from "@/components/VenueLink";
 import { formatDate } from "@/lib/format-date";
 import { pageMetadata } from "@/lib/seo";
+import { CompetitionMenu } from "@/components/CompetitionMenu";
 import { SponsorsStrip } from "@/components/sponsors/SponsorsStrip";
 
 export async function generateMetadata({
@@ -224,6 +225,7 @@ export default async function CompetitionHomePage({
 
       {/* Conteúdo */}
       <div className="mx-auto max-w-5xl px-4 py-10 space-y-6">
+        <CompetitionMenu slug={slug} current="inicio" />
         {(season.championTeamId || season.decidedByPenalties) &&
           !otherSeasonOngoing && (
             <SeasonEndBanner season={season} standings={standings} />

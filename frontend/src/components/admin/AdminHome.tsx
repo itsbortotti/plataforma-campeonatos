@@ -27,6 +27,7 @@ type Props = {
     finished: number;
   };
   seasonQuery: string;
+  pendingCount?: number;
 };
 
 function MatchRow({
@@ -85,6 +86,7 @@ export function AdminHome({
   upcomingMatches,
   matchStats,
   seasonQuery,
+  pendingCount = 0,
 }: Props) {
   if (!season) {
     return (
@@ -183,6 +185,20 @@ export function AdminHome({
           Precisa de você
         </h2>
         <div className="rounded-lg border border-border/40 divide-y divide-border/30">
+          {pendingCount > 0 ? (
+            <div className="flex items-center gap-3 px-4 py-3">
+              <AlertCircle className="h-4 w-4 text-cta shrink-0" />
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-medium">
+                  {pendingCount} cadastro{pendingCount === 1 ? "" : "s"} pendente{pendingCount === 1 ? "" : "s"}
+                </p>
+                <p className="text-xs text-muted-foreground">Aprove o time e o tipo</p>
+              </div>
+              <Link href="/admin/cadastros" className={cn(buttonVariants({ size: "sm" }))}>
+                Abrir
+              </Link>
+            </div>
+          ) : null}
           {liveMatches.length > 0 ? (
             <div className="flex items-center gap-3 px-4 py-3">
               <AlertCircle className="h-4 w-4 text-emerald-500 shrink-0" />

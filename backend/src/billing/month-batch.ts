@@ -301,7 +301,7 @@ export async function generateMonthCharges(
   const dueDay = String(Math.min(28, Math.max(1, settings.dueDay))).padStart(2, "0");
   const dueDate = `${month}-${dueDay}`;
   const players = await prisma.player.findMany({
-    where: { isActive: true },
+    where: { isActive: true, registrationStatus: "approved", feeType: "mensalista" },
     orderBy: { name: "asc" },
     include: { billing: true },
   });

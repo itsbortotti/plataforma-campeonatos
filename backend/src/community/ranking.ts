@@ -119,11 +119,27 @@ export function monthKeyOf(date: Date): string {
 
 export function monthLabel(monthKey: string): string {
   const [year, month] = monthKey.split("-").map(Number);
-  return new Intl.DateTimeFormat("pt-BR", {
+  const raw = new Intl.DateTimeFormat("pt-BR", {
     month: "long",
     year: "numeric",
     timeZone: "UTC",
   }).format(new Date(Date.UTC(year, month - 1, 1)));
+  return raw.replace(/^(\p{L})/u, (letter) => letter.toLocaleUpperCase("pt-BR"));
+}
+
+/** Um chip por mês. O mês em foco não volta na história com outro rótulo. */
+export function monthChips(
+  focus: { month: string; monthLabel: string },
+  history: Array<{ month: string; monthLabel: string }>,
+) {
+  const seen = new Set<string>();
+  const chips: Array<{ month: string; monthLabel: string; current: boolean }> = [];
+  for (const item of [{ ...focus, current: true }, ...history.map((row) => ({ ...row, current: false }))]) {
+    if (seen.has(item.month)) continue;
+    seen.add(item.month);
+    chips.push(item);
+  }
+  return chips;
 }
 
 export function nextMonthKey(monthKey: string): string {

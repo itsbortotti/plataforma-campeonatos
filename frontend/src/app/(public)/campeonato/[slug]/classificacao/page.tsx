@@ -15,6 +15,7 @@ import { PlayerStatsList } from "@/components/standings/PlayerStatsList";
 import { SeasonEndBanner } from "@/components/standings/SeasonEndBanner";
 import { SeasonRealtimeRefresh } from "@/components/SeasonRealtimeRefresh";
 import { pageMetadata } from "@/lib/seo";
+import { CompetitionMenu } from "@/components/CompetitionMenu";
 
 export async function generateMetadata({
   params,
@@ -72,6 +73,7 @@ export default async function CompetitionClassificacaoPage({
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-6 sm:py-10 space-y-4 sm:space-y-8">
+      <CompetitionMenu slug={slug} current="classificacao" />
       <SeasonRealtimeRefresh seasonId={season.id} />
       <div>
         <h1 className="text-2xl sm:text-3xl font-black tracking-tight">

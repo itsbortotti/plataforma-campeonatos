@@ -3,13 +3,15 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { apiGet, apiPatch, apiPost } from "@/lib/api";
-import { formatStoredPhone, maskBrazilMobile } from "@/lib/phone-br";
+import { formatStoredPhone } from "@/lib/phone-br";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SystemLogo } from "@/components/SystemLogo";
+import { PlayerAuthScreen } from "./PlayerAuthScreen";
+import { PlayerSummary } from "./PlayerSummary";
 
-type Section = "dados" | "pagamento" | "mensalidades" | "loja" | "metricas";
+type Section = "resumo" | "dados" | "pagamento" | "mensalidades" | "loja" | "metricas";
 
 type Profile = {
   id: string;
@@ -80,6 +82,7 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 const NAV: Array<{ id: Section; label: string }> = [
+  { id: "resumo", label: "Resumo" },
   { id: "dados", label: "Dados" },
   { id: "pagamento", label: "Pagamento" },
   { id: "mensalidades", label: "Mensalidades" },
@@ -99,15 +102,16 @@ function maskCpf(value: string) {
   return `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6, 9)}-${digits.slice(9)}`;
 }
 
-export function PlayerPortal({ initialToken }: { initialToken?: string }) {
+export function PlayerPortal({
+  initialToken,
+  initialMode = "login",
+}: {
+  initialToken?: string;
+  initialMode?: "login" | "register";
+}) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [ready, setReady] = useState(false);
-  const [section, setSection] = useState<Section>("dados");
-  const [phone, setPhone] = useState("");
-  const [code, setCode] = useState("");
-  const [loginMessage, setLoginMessage] = useState<string | null>(null);
-  const [codeStep, setCodeStep] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [section, setSection] = useState<Section>("resumo");
 
   useEffect(() => {
     let cancelled = false;
@@ -131,38 +135,10 @@ export function PlayerPortal({ initialToken }: { initialToken?: string }) {
     };
   }, [initialToken]);
 
-  async function sendCode() {
-    setBusy(true);
-    try {
-      const result = await apiPost<{ message: string; delivery: string }>("/api/player/login/start", {
-        phone,
-      });
-      setLoginMessage(result.message);
-      setCodeStep(result.delivery === "sent");
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Não foi possível continuar.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function verify() {
-    setBusy(true);
-    try {
-      await apiPost("/api/player/login/verify", { phone, code });
-      setProfile(await apiGet<Profile>("/api/player/me"));
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Código inválido.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function logout() {
     await apiPost("/api/player/logout");
     setProfile(null);
-    setCodeStep(false);
-    setLoginMessage(null);
+    setSection("resumo");
   }
 
   if (!ready) {
@@ -171,50 +147,12 @@ export function PlayerPortal({ initialToken }: { initialToken?: string }) {
 
   if (!profile) {
     return (
-      <div className="mx-auto max-w-md px-4 py-8">
-        <SystemLogo size={72} className="mb-4 rounded-full ring-1 ring-border" />
-        <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground">Portal do jogador</p>
-        <h1 className="mt-2 text-3xl font-black tracking-tight">Entrar com o celular</h1>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Sem senha. Você recebe um código de 6 dígitos, ou usa o link que o admin manda no WhatsApp.
-        </p>
-        <div className="mt-6 space-y-3">
-          <div className="space-y-1">
-            <Label htmlFor="login-phone">Celular</Label>
-            <Input
-              id="login-phone"
-              inputMode="tel"
-              autoComplete="tel"
-              placeholder="(11) 98888-7777"
-              value={phone}
-              onChange={(event) => setPhone(maskBrazilMobile(event.target.value))}
-            />
-          </div>
-          <Button type="button" className="w-full min-h-12" disabled={busy} onClick={() => void sendCode()}>
-            Receber código
-          </Button>
-          {codeStep ? (
-            <>
-              <div className="space-y-1">
-                <Label htmlFor="login-code">Código</Label>
-                <Input
-                  id="login-code"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  maxLength={6}
-                  placeholder="000000"
-                  value={code}
-                  onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
-                />
-              </div>
-              <Button type="button" className="w-full min-h-12 bg-cta text-cta-foreground hover:bg-cta/90" disabled={busy} onClick={() => void verify()}>
-                Entrar
-              </Button>
-            </>
-          ) : null}
-          {loginMessage ? <p className="text-sm text-muted-foreground">{loginMessage}</p> : null}
-        </div>
-      </div>
+      <PlayerAuthScreen
+        initialMode={initialMode}
+        onLoggedIn={() => {
+          void apiGet<Profile>("/api/player/me").then(setProfile).catch(() => setProfile(null));
+        }}
+      />
     );
   }
 
@@ -234,6 +172,7 @@ export function PlayerPortal({ initialToken }: { initialToken?: string }) {
         </Button>
       </header>
       <div className="mt-6">
+        {section === "resumo" ? <PlayerSummary /> : null}
         {section === "dados" ? <DataSection profile={profile} onSaved={setProfile} /> : null}
         {section === "pagamento" ? <PaySection profile={profile} onSaved={setProfile} /> : null}
         {section === "mensalidades" ? <FeesSection hasCard={profile.hasCard} /> : null}
@@ -241,13 +180,13 @@ export function PlayerPortal({ initialToken }: { initialToken?: string }) {
         {section === "metricas" ? <MetricsSection /> : null}
       </div>
       <nav className="fixed inset-x-0 bottom-0 z-[60] border-t border-border bg-background/95 backdrop-blur pb-[env(safe-area-inset-bottom)]">
-        <ul className="mx-auto grid max-w-lg grid-cols-5">
+        <ul className="mx-auto flex max-w-lg overflow-x-auto">
           {NAV.map((item) => (
             <li key={item.id}>
               <button
                 type="button"
                 onClick={() => setSection(item.id)}
-                className={`w-full px-1 py-3 text-[11px] font-bold ${
+                className={`w-full whitespace-nowrap px-3 py-3 text-[11px] font-bold ${
                   section === item.id ? "text-primary" : "text-muted-foreground"
                 }`}
               >
@@ -273,7 +212,7 @@ function DataSection({ profile, onSaved }: { profile: Profile; onSaved: (profile
     try {
       const saved = await apiPatch<Profile>("/api/player/me", {
         name,
-        email: email.trim() || null,
+        email: email.trim(),
         cpf: cpf.trim() || null,
       });
       onSaved(saved);
@@ -293,7 +232,7 @@ function DataSection({ profile, onSaved }: { profile: Profile; onSaved: (profile
         void save();
       }}
     >
-      <p className="text-sm text-muted-foreground">Nome e celular são obrigatórios. E-mail e CPF são opcionais. O CPF só é pedido de verdade no cartão.</p>
+      <p className="text-sm text-muted-foreground">O e-mail é o login e não pode ficar vazio. O celular só o admin troca.</p>
       <Field label="Nome" id="me-name">
         <Input id="me-name" value={name} onChange={(event) => setName(event.target.value)} required />
       </Field>
@@ -302,7 +241,7 @@ function DataSection({ profile, onSaved }: { profile: Profile; onSaved: (profile
       </Field>
       <p className="text-xs text-muted-foreground">O celular é o login. Para trocar, peça ao admin da liga.</p>
       <Field label="E-mail" id="me-email">
-        <Input id="me-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} />
+        <Input id="me-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} required />
       </Field>
       <Field label="CPF" id="me-cpf">
         <Input id="me-cpf" inputMode="numeric" value={cpf} onChange={(event) => setCpf(maskCpf(event.target.value))} />

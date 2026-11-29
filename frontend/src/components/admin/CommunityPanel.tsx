@@ -191,7 +191,7 @@ export function CommunityPanel({ data }: { data: CommunityOverview }) {
               }}
             />
           </div>
-          <p className="text-sm text-muted-foreground pb-1 capitalize">{data.monthLabel}</p>
+          <p className="text-sm text-muted-foreground pb-1">{data.monthLabel}</p>
         </div>
         <p className="text-sm rounded-xl border border-border/60 bg-muted/30 p-3">{data.tieBreakRule}</p>
         {data.closed && data.champion ? (
@@ -272,7 +272,7 @@ export function CommunityPanel({ data }: { data: CommunityOverview }) {
                 <li key={item.month}>
                   <button
                     type="button"
-                    className="hover:text-foreground capitalize"
+                    className="hover:text-foreground"
                     onClick={() => router.push(`/admin/comunidade?month=${item.month}`)}
                   >
                     {item.monthLabel}

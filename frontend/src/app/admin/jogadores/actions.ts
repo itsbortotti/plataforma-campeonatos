@@ -21,6 +21,7 @@ function playerFieldsFromForm(formData: FormData) {
     teamId: teamRaw && teamRaw !== "none" ? teamRaw : null,
     number: numberRaw ? Number(numberRaw) : null,
     isCaptain: formData.get("isCaptain") === "true",
+    feeType: String(formData.get("feeType") ?? "mensalista") === "avulso" ? "avulso" : "mensalista",
     userId:
       String(formData.get("userId") ?? "") !== "none"
         ? String(formData.get("userId") ?? "") || null

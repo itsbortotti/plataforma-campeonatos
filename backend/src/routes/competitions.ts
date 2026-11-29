@@ -11,6 +11,7 @@ import {
   listRolePermissions,
   setRolePermissions,
 } from "../services/role-permissions.js";
+import { enforceAdminCapability } from "../services/admin-access.js";
 import { MembershipRole } from "@prisma/client";
 
 function mapCompetition(c: {
@@ -190,6 +191,7 @@ export async function competitionRoutes(app: FastifyInstance) {
   app.patch("/api/competitions/:id", async (request, reply) => {
     const user = await requireAdmin(request, reply);
     if (!user) return;
+    if (!(await enforceAdminCapability(user, request, reply))) return;
     const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
     const body = z
       .object({
@@ -216,6 +218,7 @@ export async function competitionRoutes(app: FastifyInstance) {
   app.get("/api/admin/memberships", async (request, reply) => {
     const user = await requireAdmin(request, reply);
     if (!user) return;
+    if (!(await enforceAdminCapability(user, request, reply))) return;
     const q = z
       .object({ competitionId: z.string().uuid().optional() })
       .parse(request.query ?? {});
@@ -246,6 +249,7 @@ export async function competitionRoutes(app: FastifyInstance) {
   app.post("/api/admin/memberships", async (request, reply) => {
     const actor = await requireUser(request, reply);
     if (!actor) return;
+    if (!(await enforceAdminCapability(actor, request, reply))) return;
 
     const parsed = z
       .object({
@@ -408,6 +412,7 @@ export async function competitionRoutes(app: FastifyInstance) {
   app.delete("/api/admin/memberships/:id", async (request, reply) => {
     const actor = await requireUser(request, reply);
     if (!actor) return;
+    if (!(await enforceAdminCapability(actor, request, reply))) return;
     const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
     const row = await prisma.userMembership.findUnique({ where: { id } });
     if (!row) return reply.code(404).send({ error: "Membership não encontrada" });
@@ -435,12 +440,14 @@ export async function competitionRoutes(app: FastifyInstance) {
   app.get("/api/admin/role-permissions", async (request, reply) => {
     const user = await requireAdmin(request, reply);
     if (!user) return;
+    if (!(await enforceAdminCapability(user, request, reply))) return;
     return listRolePermissions();
   });
 
   app.put("/api/admin/role-permissions/:role", async (request, reply) => {
     const user = await requireAdmin(request, reply);
     if (!user) return;
+    if (!(await enforceAdminCapability(user, request, reply))) return;
     const { role } = z
       .object({ role: z.nativeEnum(MembershipRole) })
       .parse(request.params);

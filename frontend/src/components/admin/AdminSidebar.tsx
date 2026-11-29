@@ -15,11 +15,14 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   UserCog,
+  UserPlus,
   KeyRound,
   LayoutDashboard,
   Settings,
+  Megaphone,
   type LucideIcon,
 } from "lucide-react";
+import { canAccess, type AccessProfile } from "@/lib/access";
 import {
   Sheet,
   SheetContent,
@@ -37,6 +40,8 @@ type NavItem = {
   icon: LucideIcon;
   exact?: boolean;
   keepSeason?: boolean;
+  caps?: string[] | null;
+  badge?: number;
 };
 
 type NavGroup = {
@@ -65,8 +70,9 @@ const navGroups: NavGroup[] = [
     id: "liga",
     label: "Liga",
     items: [
-      { href: "/admin/campeonatos", label: "Campeonatos", icon: Trophy },
-      { href: "/admin/times", label: "Times", icon: Shield },
+      { href: "/admin/campeonatos", label: "Campeonatos", icon: Trophy, caps: ["manage_league"] },
+      { href: "/admin/times", label: "Times", icon: Shield, caps: ["manage_teams"] },
+      { href: "/admin/cadastros", label: "Cadastros pendentes", icon: UserPlus, caps: ["manage_players"] },
       { href: "/admin/mensalidades", label: "Mensalidades", icon: Wallet },
       { href: "/admin/comunidade", label: "Comunidade SFL", icon: Medal },
       { href: "/admin/loja", label: "Loja", icon: Store },
@@ -76,10 +82,11 @@ const navGroups: NavGroup[] = [
     id: "sistema",
     label: "Sistema",
     items: [
-      { href: "/admin/usuarios", label: "Usuários", icon: UserCog },
-      { href: "/admin/perfis", label: "Perfis de acesso", icon: KeyRound },
-      { href: "/admin/configuracoes", label: "Configurações", icon: Settings },
-      { href: "/admin/auditoria", label: "Auditoria", icon: ScrollText },
+      { href: "/admin/usuarios", label: "Usuários", icon: UserCog, caps: ["manage_users"] },
+      { href: "/admin/perfis", label: "Perfis de acesso", icon: KeyRound, caps: ["assign_roles"] },
+      { href: "/admin/avisos", label: "Avisos", icon: Megaphone, caps: ["manage_league"] },
+      { href: "/admin/configuracoes", label: "Configurações", icon: Settings, caps: ["manage_league"] },
+      { href: "/admin/auditoria", label: "Auditoria", icon: ScrollText, caps: ["view_audit"] },
     ],
   },
 ];
@@ -93,10 +100,14 @@ function NavLinks({
   pathname,
   collapsed,
   onNavigate,
+  access,
+  pendingCount,
 }: {
   pathname: string;
   collapsed?: boolean;
   onNavigate?: () => void;
+  access?: AccessProfile;
+  pendingCount?: number;
 }) {
   const searchParams = useSearchParams();
   const season = searchParams.get("season");
@@ -113,8 +124,9 @@ function NavLinks({
               {group.label}
             </p>
           ) : null}
-          {group.items.map((item) => {
+          {group.items.filter((item) => canAccess(access ?? { unrestricted: true, capabilities: [] }, item.caps ?? null)).map((item) => {
             const Icon = item.icon;
+            const badge = item.href === "/admin/cadastros" ? pendingCount ?? 0 : 0;
             const active = isActive(pathname, item);
             const href =
               item.keepSeason && season
@@ -138,6 +150,11 @@ function NavLinks({
                   className={`shrink-0 ${collapsed ? "h-5 w-5" : "h-4 w-4"}`}
                 />
                 {!collapsed && item.label}
+                {!collapsed && badge > 0 ? (
+                  <span className="ml-auto rounded-full bg-cta px-1.5 text-[10px] font-black text-cta-foreground">
+                    {badge}
+                  </span>
+                ) : null}
               </Link>
             );
           })}
@@ -163,7 +180,13 @@ function NavLinks({
 }
 
 /** Sidebar flutuante no desktop — expandida ou rail de ícones. */
-export function AdminSidebar() {
+export function AdminSidebar({
+  access,
+  pendingCount = 0,
+}: {
+  access?: AccessProfile;
+  pendingCount?: number;
+}) {
   const pathname = usePathname();
   const brand = useBrand();
   const [collapsed, setCollapsed] = useState(false);
@@ -230,7 +253,7 @@ export function AdminSidebar() {
         </div>
 
         <nav className="flex-1">
-          <NavLinks pathname={pathname} collapsed={collapsed} />
+          <NavLinks pathname={pathname} collapsed={collapsed} access={access} pendingCount={pendingCount} />
         </nav>
 
         <button
@@ -256,7 +279,13 @@ export function AdminSidebar() {
   );
 }
 
-export function AdminMobileMenu() {
+export function AdminMobileMenu({
+  access,
+  pendingCount = 0,
+}: {
+  access?: AccessProfile;
+  pendingCount?: number;
+}) {
   const pathname = usePathname();
   const brand = useBrand();
   const [open, setOpen] = useState(false);
@@ -288,7 +317,7 @@ export function AdminMobileMenu() {
           </SheetTitle>
         </SheetHeader>
         <nav className="px-4 flex-1">
-          <NavLinks pathname={pathname} onNavigate={() => setOpen(false)} />
+          <NavLinks pathname={pathname} onNavigate={() => setOpen(false)} access={access} pendingCount={pendingCount} />
         </nav>
       </SheetContent>
     </Sheet>

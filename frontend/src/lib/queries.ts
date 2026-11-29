@@ -1,5 +1,6 @@
 /* Data access via SFL backend API (Postgres) — no Supabase. */
 import { apiGet } from "@/lib/api";
+import { rankedStats } from "@/lib/scorers";
 
 export type MatchStatus =
   | "scheduled"
@@ -251,6 +252,8 @@ export interface PlayerWithRoster {
   photoUrl: string | null;
   email: string | null;
   phone?: string | null;
+  feeType?: "mensalista" | "avulso";
+  cpfMasked?: string | null;
   isActive: boolean;
   userId: string | null;
   roster: {
@@ -824,7 +827,7 @@ export async function getTopScorers(
   const stats = await apiGet<PlayerStatEntry[]>(
     `/api/seasons/${seasonId}/player-stats`,
   );
-  return stats.sort((a, b) => b.goals - a.goals).slice(0, limit);
+  return rankedStats(stats, "goals").slice(0, limit);
 }
 
 export async function getTopAssists(
@@ -835,7 +838,7 @@ export async function getTopAssists(
   const stats = await apiGet<PlayerStatEntry[]>(
     `/api/seasons/${seasonId}/player-stats`,
   );
-  return stats.sort((a, b) => b.assists - a.assists).slice(0, limit);
+  return rankedStats(stats, "assists").slice(0, limit);
 }
 
 export type MatchSuspension = {
@@ -982,6 +985,8 @@ export async function getPlayersWithRoster(
     photoUrl: string | null;
     email: string | null;
     phone?: string | null;
+    feeType?: "mensalista" | "avulso";
+    cpfMasked?: string | null;
     isActive: boolean;
     userId: string | null;
   };
@@ -1054,6 +1059,8 @@ export async function getPlayersWithRoster(
       photoUrl: p.photoUrl,
       email: p.email,
       phone: p.phone ?? null,
+      feeType: p.feeType ?? "mensalista",
+      cpfMasked: p.cpfMasked ?? null,
       isActive: p.isActive ?? true,
       userId: p.userId,
       roster: byPlayer.get(p.id)!,

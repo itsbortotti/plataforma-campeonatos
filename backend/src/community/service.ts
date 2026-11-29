@@ -44,6 +44,7 @@ const playerCard = {
   id: true,
   name: true,
   nickname: true,
+  registrationStatus: true,
   rosters: {
     where: { season: { isCurrent: true }, teamId: { not: null } },
     take: 1,
@@ -79,7 +80,9 @@ export async function loadBoard(monthKey: string, now = new Date()) {
       waived: close.waived,
       prizeNote: close.prizeNote,
     })),
-    entries: entries.map((entry) => ({
+    entries: entries
+      .filter((entry) => entry.player.registrationStatus === "approved")
+      .map((entry) => ({
       playerId: entry.playerId,
       name: entry.player.name,
       nickname: entry.player.nickname,
@@ -145,7 +148,7 @@ export async function getAdminOverview(month: string | undefined) {
       },
     }),
     prisma.player.findMany({
-      where: { isActive: true },
+      where: { isActive: true, registrationStatus: "approved" },
       orderBy: { name: "asc" },
       select: { id: true, name: true, nickname: true },
     }),
@@ -254,6 +257,7 @@ async function eligiblePlayers(match: MatchSide, teamId?: string) {
     const lined = match.lineups.filter((lineup) => lineup.teamId === id);
     if (lined.length > 0) {
       for (const lineup of lined) {
+        if (lineup.player.registrationStatus !== "approved") continue;
         rows.push({
           playerId: lineup.playerId,
           name: lineup.player.name,
@@ -270,6 +274,7 @@ async function eligiblePlayers(match: MatchSide, teamId?: string) {
       orderBy: { player: { name: "asc" } },
     });
     for (const roster of rosters) {
+      if (roster.player.registrationStatus !== "approved") continue;
       rows.push({
         playerId: roster.playerId,
         name: roster.player.name,
@@ -846,9 +851,11 @@ export async function grantCouncilBonus(input: {
 }) {
   const player = await prisma.player.findUnique({
     where: { id: input.playerId },
-    select: { id: true },
+    select: { id: true, registrationStatus: true },
   });
-  if (!player) throw new CommunityError(404, "Jogador não encontrado.");
+  if (!player || player.registrationStatus !== "approved") {
+    throw new CommunityError(404, "Jogador não encontrado.");
+  }
   const occurredAt = new Date();
   await assertMonthOpen(occurredAt);
   const settings = settingsOf(await getSettings());
@@ -980,15 +987,19 @@ export async function createReferral(input: {
   if (input.referredPlayerId) {
     const referred = await prisma.player.findUnique({
       where: { id: input.referredPlayerId },
-      select: { id: true },
+      select: { id: true, registrationStatus: true },
     });
-    if (!referred) throw new CommunityError(400, "Jogador indicado não encontrado.");
+    if (!referred || referred.registrationStatus !== "approved") {
+      throw new CommunityError(400, "Jogador indicado não encontrado.");
+    }
   }
   const referrer = await prisma.player.findUnique({
     where: { id: input.referrerPlayerId },
-    select: { id: true },
+    select: { id: true, registrationStatus: true },
   });
-  if (!referrer) throw new CommunityError(400, "Jogador que indicou não encontrado.");
+  if (!referrer || referrer.registrationStatus !== "approved") {
+    throw new CommunityError(400, "Jogador que indicou não encontrado.");
+  }
 
   const duplicate = await prisma.communityReferral.findFirst({
     where: {
@@ -1054,9 +1065,11 @@ export async function approveReferral(
   }
   const player = await prisma.player.findUnique({
     where: { id: playerId },
-    select: { id: true, name: true },
+    select: { id: true, name: true, registrationStatus: true },
   });
-  if (!player) throw new CommunityError(400, "Jogador indicado não encontrado.");
+  if (!player || player.registrationStatus !== "approved") {
+    throw new CommunityError(400, "Jogador indicado não encontrado.");
+  }
   const playedMatchId = await findPlayedMatch(playerId);
   if (!playedMatchId) {
     throw new CommunityError(

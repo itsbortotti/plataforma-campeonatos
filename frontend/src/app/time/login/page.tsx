@@ -95,7 +95,7 @@ function TeamLoginForm() {
           Acesso do time
         </h1>
         <p className="text-sm text-muted-foreground leading-relaxed">
-          Comissão técnica e capitão: cadastre jogadores e gerencie o elenco do
+          Comissão técnica e capitão: monte a escalação e acompanhe o elenco do
           seu time.
         </p>
       </div>

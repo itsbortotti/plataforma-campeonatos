@@ -7,6 +7,7 @@ import {
 } from "@/components/lineup/TeamLineupEditor";
 import { saveCaptainLineup } from "./actions";
 import type { Team, Player, MatchLineupPlayer } from "@/lib/queries";
+import type { SuspensionInfo } from "@/components/lineup/TeamLineupEditor";
 
 interface Props {
   readonly team: Team;
@@ -16,6 +17,7 @@ interface Props {
   readonly matchId: string;
   readonly readOnly: boolean;
   readonly hideTeamHeader?: boolean;
+  readonly suspensions?: Record<string, SuspensionInfo>;
 }
 
 export function CaptainLineupClient({
@@ -26,6 +28,7 @@ export function CaptainLineupClient({
   matchId,
   readOnly,
   hideTeamHeader,
+  suspensions,
 }: Props) {
   const handleSave = useCallback(
     (entries: LineupEntry[], fm?: string | null) =>
@@ -42,6 +45,7 @@ export function CaptainLineupClient({
       onSave={handleSave}
       readOnly={readOnly}
       hideTeamHeader={hideTeamHeader}
+      suspensions={suspensions}
     />
   );
 }
