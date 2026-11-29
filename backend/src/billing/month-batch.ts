@@ -130,9 +130,13 @@ async function keepReservedPayment(input: {
   playerId: string;
   today: string;
   createdHere: boolean;
-}): Promise<"saved" | "lost"> {
+}): Promise<"saved" | "lost" | "waived"> {
   const swapped = await prisma.billingCharge.updateMany({
-    where: { id: input.slot.chargeId, asaasPaymentId: input.slot.reserveId },
+    where: {
+      id: input.slot.chargeId,
+      asaasPaymentId: input.slot.reserveId,
+      waivedAt: null,
+    },
     data: { asaasPaymentId: input.payment.id },
   });
   if (swapped.count !== 1) {
@@ -143,6 +147,11 @@ async function keepReservedPayment(input: {
         if (!(error instanceof AsaasApiError)) throw error;
       }
     }
+    const current = await prisma.billingCharge.findUnique({
+      where: { id: input.slot.chargeId },
+      select: { waivedAt: true },
+    });
+    if (current?.waivedAt) return "waived";
     await releaseReservation(input.slot.chargeId, input.slot.reserveId);
     return "lost";
   }
@@ -159,6 +168,17 @@ async function keepReservedPayment(input: {
   const listed = await repo.listSubscriptionCharges(input.playerId);
   await repo.setAccountStatus(input.playerId, deriveAccountStatus(listed, input.today));
   return "saved";
+}
+
+/** Lê o id depois da isenção, para não cancelar a reserva e deixar o Pix novo vivo. */
+async function cancelWaivedInvoice(chargeId: string) {
+  const fresh = await prisma.billingCharge.findUnique({
+    where: { id: chargeId },
+    select: { asaasPaymentId: true, status: true, waivedAt: true },
+  });
+  if (!fresh?.waivedAt) return;
+  if (fresh.status === "canceled" || fresh.status === "refunded") return;
+  await cancelCollectiblePayment(fresh.asaasPaymentId);
 }
 
 /** Cancela a fatura no Asaas. Sem isso o Pix continua pagável depois da isenção. */
@@ -327,12 +347,13 @@ export async function generateMonthCharges(
           today,
           createdHere,
         });
-        if (saved === "lost") {
+        if (saved !== "saved") {
           items.push({
             playerId: player.id,
             name: player.name,
             outcome: "skipped",
-            message: "Já existe cobrança deste mês.",
+            message:
+              saved === "waived" ? "Este mês está isento." : "Já existe cobrança deste mês.",
           });
           continue;
         }
@@ -375,9 +396,24 @@ export async function generateMonthCharges(
             });
             continue;
           }
+          if (saved === "waived") {
+            items.push({
+              playerId: player.id,
+              name: player.name,
+              outcome: "skipped",
+              message: "Este mês está isento.",
+            });
+            continue;
+          }
         }
         if (error instanceof AsaasApiError && !lookupFailed && !recovered) {
-          await releaseReservation(slot.chargeId, slot.reserveId);
+          const current = await prisma.billingCharge.findUnique({
+            where: { id: slot.chargeId },
+            select: { waivedAt: true },
+          });
+          if (!current?.waivedAt) {
+            await releaseReservation(slot.chargeId, slot.reserveId);
+          }
         }
         throw error;
       }
@@ -435,13 +471,7 @@ export async function waivePlayerMonth(
     rows.find((row) => row.status !== "canceled" && row.status !== "refunded") ??
     null;
   if (existing?.waivedAt) {
-    if (
-      isCollectibleAsaasPayment(existing.asaasPaymentId) &&
-      existing.status !== "canceled" &&
-      existing.status !== "refunded"
-    ) {
-      await cancelCollectiblePayment(existing.asaasPaymentId);
-    }
+    await cancelWaivedInvoice(existing.id);
     return { ok: true, already: true };
   }
   if (
@@ -461,7 +491,7 @@ export async function waivePlayerMonth(
       where: { id: existing.id },
       data: { waivedAt: now, waiverReason: reason, invoiceUrl: null },
     });
-    await cancelCollectiblePayment(existing.asaasPaymentId);
+    await cancelWaivedInvoice(existing.id);
   } else {
     await prisma.billingCharge.create({
       data: {
