@@ -81,6 +81,7 @@ const kindMap: Record<ScoreKind, CommunityScoreKind> = {
   presence: "presence",
   no_show: "no_show",
   council_bonus: "council_bonus",
+  task: "task",
 };
 
 export function toKind(kind: ScoreKind): CommunityScoreKind {

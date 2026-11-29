@@ -19,6 +19,17 @@ import {
   type ScoreSettings,
 } from "./ranking.js";
 import {
+  missingTaskSeeds,
+  normalizeCatalogPatch,
+  occurredAtForMonth,
+  prepareMatchTaskMarks,
+  prepareMonthTask,
+  withTaskRules,
+  type CatalogPatch,
+  type TaskCatalogItem,
+  type TaskToggle,
+} from "./tasks.js";
+import {
   CommunityError,
   assertMonthOpen,
   getSettings,
@@ -82,13 +93,18 @@ export async function loadBoard(monthKey: string, now = new Date()) {
 
 async function boardPayload(month: string | undefined) {
   const focus = isMonthKey(month) ? month : currentMonthKey();
-  const [board, settingsRow] = await Promise.all([loadBoard(focus), getSettings()]);
+  const [board, settingsRow, tasks] = await Promise.all([
+    loadBoard(focus),
+    getSettings(),
+    readCommunityTasks(),
+  ]);
   const settings = settingsOf(settingsRow);
   return {
     ...board,
     tieBreakRule: TIE_BREAK_RULE,
-    rules: describeRules(settings),
+    rules: withTaskRules(describeRules(settings), tasks),
     settings,
+    tasks,
     settingsUpdatedAt: settingsRow.updatedAt.toISOString(),
   };
 }
@@ -276,16 +292,21 @@ export async function getMatchMarks(matchId: string, teamId?: string) {
   if (teamId && match.homeTeamId !== teamId && match.awayTeamId !== teamId) {
     throw new CommunityError(403, "Partida de outro time.");
   }
-  const settings = settingsOf(await getSettings());
+  const [settings, tasks, entries] = await Promise.all([
+    getSettings().then(settingsOf),
+    listCommunityTasks(),
+    prisma.communityScoreEntry.findMany({
+      where: { matchId, reversedAt: null },
+    }),
+  ]);
   const players = await eligiblePlayers(match, teamId);
-  const marks = await prisma.communityScoreEntry.findMany({
-    where: {
-      matchId,
-      reversedAt: null,
-      automatic: false,
-      kind: { in: ["on_time", "late", "help", "presence", "no_show", "referral", "council_bonus"] },
-    },
-  });
+  const monthEntries = await monthScopedEntries(
+    tasks,
+    players.map((player) => player.playerId),
+    currentMonthKey(match.date),
+  );
+  const basePoints = new Map<string, number>();
+  const taskMarks = new Map<string, Array<{ taskId: string; note: string | null }>>();
   const slots = new Map(
     players.map((player) => [
       player.playerId,
@@ -298,9 +319,14 @@ export async function getMatchMarks(matchId: string, teamId?: string) {
       },
     ]),
   );
-  for (const mark of marks) {
+  for (const mark of entries) {
+    if (mark.kind === "task") {
+      rememberTask(taskMarks, mark.playerId, mark.taskId, mark.note);
+      continue;
+    }
+    basePoints.set(mark.playerId, (basePoints.get(mark.playerId) ?? 0) + mark.points);
     const slot = slots.get(mark.playerId);
-    if (!slot) continue;
+    if (!slot || mark.automatic) continue;
     if (mark.kind === "on_time") slot.arrival = "on_time";
     if (mark.kind === "late") slot.arrival = "late";
     if (mark.kind === "help") slot.helpPoints = mark.points;
@@ -308,6 +334,9 @@ export async function getMatchMarks(matchId: string, teamId?: string) {
     if (mark.kind === "no_show") slot.attendance = "no_show";
     if (mark.kind === "referral") slot.referral = true;
     if (mark.kind === "council_bonus") slot.council = true;
+  }
+  for (const mark of monthEntries) {
+    rememberTask(taskMarks, mark.playerId, mark.taskId, mark.note);
   }
   return {
     match: {
@@ -328,11 +357,245 @@ export async function getMatchMarks(matchId: string, teamId?: string) {
       referralPoints: settings.referralPoints,
       councilBonusPoints: settings.councilBonusPoints,
     },
+    tasks: tasks.map(publicTask),
     players: players.map((player) => ({
       ...player,
       ...slots.get(player.playerId),
+      basePoints: basePoints.get(player.playerId) ?? 0,
+      taskMarks: taskMarks.get(player.playerId) ?? [],
     })),
   };
+}
+
+function rememberTask(
+  taskMarks: Map<string, Array<{ taskId: string; note: string | null }>>,
+  playerId: string,
+  taskId: string | null,
+  note: string | null,
+) {
+  if (!taskId) return;
+  const list = taskMarks.get(playerId) ?? [];
+  if (list.some((item) => item.taskId === taskId)) return;
+  list.push({ taskId, note });
+  taskMarks.set(playerId, list);
+}
+
+async function monthScopedEntries(
+  tasks: TaskCatalogItem[],
+  playerIds: string[],
+  monthKey: string,
+) {
+  const taskIds = tasks.filter((task) => task.scope === "month").map((task) => task.id);
+  if (taskIds.length === 0 || playerIds.length === 0) return [];
+  const window = monthWindow(monthKey);
+  return prisma.communityScoreEntry.findMany({
+    where: {
+      kind: "task",
+      reversedAt: null,
+      playerId: { in: playerIds },
+      taskId: { in: taskIds },
+      occurredAt: { gte: window.start, lt: window.end },
+    },
+    select: { playerId: true, taskId: true, note: true },
+  });
+}
+
+function publicTask(task: TaskCatalogItem) {
+  return {
+    id: task.id,
+    code: task.code,
+    name: task.name,
+    points: task.points,
+    active: task.active,
+    sortOrder: task.sortOrder,
+    requiresNote: task.requiresNote,
+    scope: task.scope,
+    detail: task.detail,
+  };
+}
+
+async function readCommunityTasks(): Promise<TaskCatalogItem[]> {
+  const rows = await prisma.communityTask.findMany({
+    orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+  });
+  return rows.map((row) => ({
+    id: row.id,
+    code: row.code,
+    name: row.name,
+    points: row.points,
+    active: row.active,
+    sortOrder: row.sortOrder,
+    requiresNote: row.requiresNote,
+    scope: row.scope,
+    detail: row.detail,
+  }));
+}
+
+export async function listCommunityTasks(): Promise<TaskCatalogItem[]> {
+  await ensureCommunityTasks();
+  return readCommunityTasks();
+}
+
+async function ensureCommunityTasks() {
+  const existing = await prisma.communityTask.findMany({ select: { code: true } });
+  const missing = missingTaskSeeds(existing.map((row) => row.code));
+  if (missing.length === 0) return;
+  await prisma.communityTask.createMany({
+    data: missing.map((seed) => ({
+      code: seed.code,
+      name: seed.name,
+      points: seed.points,
+      active: true,
+      sortOrder: seed.sortOrder,
+      requiresNote: seed.requiresNote,
+      scope: seed.scope,
+      detail: seed.detail,
+    })),
+    skipDuplicates: true,
+  });
+}
+
+export async function saveCommunityTasks(patches: CatalogPatch[]) {
+  const existing = await listCommunityTasks();
+  const normalized = normalizeCatalogPatch(
+    patches,
+    existing.map((task) => task.id),
+  );
+  if (!normalized.ok) throw new CommunityError(400, normalized.message);
+  await prisma.$transaction(
+    normalized.patches.map((patch) =>
+      prisma.communityTask.update({
+        where: { id: patch.id },
+        data: {
+          name: patch.name,
+          points: patch.points,
+          active: patch.active,
+          sortOrder: patch.sortOrder,
+        },
+      }),
+    ),
+  );
+  return listCommunityTasks();
+}
+
+export async function saveMatchTaskMarks(input: {
+  matchId: string;
+  marks: TaskToggle[];
+  actorId: string;
+  teamId?: string;
+}) {
+  const match = await loadMatch(input.matchId);
+  if (input.teamId && match.homeTeamId !== input.teamId && match.awayTeamId !== input.teamId) {
+    throw new CommunityError(403, "Partida de outro time.");
+  }
+  await assertMonthOpen(match.date);
+  const monthKey = currentMonthKey(match.date);
+  const [players, catalog, existingTasks] = await Promise.all([
+    eligiblePlayers(match, input.teamId),
+    listCommunityTasks(),
+    prisma.communityScoreEntry.findMany({
+      where: { matchId: match.id, kind: "task", reversedAt: null },
+      select: { playerId: true, taskId: true },
+    }),
+  ]);
+  const monthTasks = await monthScopedEntries(
+    catalog,
+    players.map((player) => player.playerId),
+    monthKey,
+  );
+  const prepared = prepareMatchTaskMarks({
+    matchId: match.id,
+    monthKey,
+    marks: input.marks,
+    catalog,
+    allowedPlayerIds: new Set(players.map((player) => player.playerId)),
+    actor: input.teamId ? { role: "captain", teamId: input.teamId } : { role: "admin" },
+    playerTeamIds: new Map(players.map((player) => [player.playerId, player.teamId])),
+    matchTeamIds: { homeTeamId: match.homeTeamId, awayTeamId: match.awayTeamId },
+    alreadyActive: new Set(
+      [...existingTasks, ...monthTasks]
+        .filter((entry) => entry.taskId)
+        .map((entry) => `${entry.playerId}:${entry.taskId}`),
+    ),
+  });
+  if (!prepared.ok) throw new CommunityError(prepared.status, prepared.message);
+
+  await prisma.$transaction(async (tx) => {
+    for (const mark of prepared.marks) {
+      await applyTaskMark(tx, {
+        match,
+        actorId: input.actorId,
+        playerId: mark.playerId,
+        taskId: mark.taskId,
+        points: mark.points,
+        active: mark.active,
+        note: mark.note,
+        referenceKey: mark.referenceKey,
+        occurredAt: match.date,
+      });
+    }
+  });
+  return getMatchMarks(input.matchId, input.teamId);
+}
+
+export async function grantMonthTask(input: {
+  taskId: string;
+  playerId: string;
+  note?: string | null;
+  monthKey: string;
+  actorId: string;
+}) {
+  if (!isMonthKey(input.monthKey)) throw new CommunityError(400, "Mês inválido.");
+  if (input.monthKey > currentMonthKey()) {
+    throw new CommunityError(400, "Não dá para lançar em um mês que ainda não começou.");
+  }
+  const player = await prisma.player.findUnique({
+    where: { id: input.playerId },
+    select: { id: true },
+  });
+  if (!player) throw new CommunityError(404, "Jogador não encontrado.");
+  const catalog = await listCommunityTasks();
+  const prepared = prepareMonthTask({
+    task: catalog.find((task) => task.id === input.taskId),
+    playerId: input.playerId,
+    note: input.note,
+    monthKey: input.monthKey,
+  });
+  if (!prepared.ok) throw new CommunityError(400, prepared.message);
+  const occurredAt = occurredAtForMonth(input.monthKey);
+  await assertMonthOpen(occurredAt);
+  const kind = toKind("task");
+  const existing = await prisma.communityScoreEntry.findUnique({
+    where: { kind_referenceKey: { kind, referenceKey: prepared.referenceKey } },
+  });
+  if (!existing) {
+    return prisma.communityScoreEntry.create({
+      data: {
+        playerId: input.playerId,
+        kind,
+        points: prepared.points,
+        taskId: prepared.taskId,
+        referenceKey: prepared.referenceKey,
+        automatic: false,
+        note: prepared.note,
+        createdById: input.actorId,
+        occurredAt,
+      },
+      select: { id: true, points: true, note: true },
+    });
+  }
+  return prisma.communityScoreEntry.update({
+    where: { id: existing.id },
+    data: {
+      points: prepared.points,
+      taskId: prepared.taskId,
+      note: prepared.note,
+      createdById: input.actorId,
+      reversedAt: null,
+      reversedById: null,
+    },
+    select: { id: true, points: true, note: true },
+  });
 }
 
 export type MarkInput = {
@@ -518,6 +781,64 @@ async function setMark(
   });
 }
 
+async function applyTaskMark(
+  tx: Tx,
+  input: {
+    playerId: string;
+    actorId: string;
+    taskId: string;
+    points: number;
+    active: boolean;
+    note: string | null;
+    referenceKey: string;
+    occurredAt: Date;
+    match?: MatchSide | null;
+  },
+) {
+  const kind = toKind("task");
+  const row = await tx.communityScoreEntry.findUnique({
+    where: { kind_referenceKey: { kind, referenceKey: input.referenceKey } },
+  });
+  if (!input.active) {
+    if (!row || row.reversedAt) return;
+    await tx.communityScoreEntry.update({
+      where: { id: row.id },
+      data: {
+        reversedAt: new Date(),
+        reversedById: input.actorId,
+        referenceKey: `${input.referenceKey}:rev:${row.id}`,
+      },
+    });
+    return;
+  }
+  const data = {
+    points: input.points,
+    note: input.note,
+    taskId: input.taskId,
+    createdById: input.actorId,
+    occurredAt: input.occurredAt,
+    reversedAt: null,
+    reversedById: null,
+  };
+  if (!row) {
+    await tx.communityScoreEntry.create({
+      data: {
+        playerId: input.playerId,
+        kind,
+        matchId: input.match?.id ?? null,
+        referenceKey: input.referenceKey,
+        automatic: false,
+        ...data,
+      },
+    });
+    return;
+  }
+  await tx.communityScoreEntry.update({
+    where: { id: row.id },
+    data,
+  });
+}
+
 export async function grantCouncilBonus(input: {
   playerId: string;
   note?: string | null;
@@ -589,6 +910,7 @@ export async function getStatement(playerId: string, month: string | undefined) 
       },
       createdBy: { select: { displayName: true, email: true } },
       reversedBy: { select: { displayName: true, email: true } },
+      task: { select: { name: true } },
     },
   });
   const active = entries.filter((entry) => !entry.reversedAt);
@@ -599,7 +921,7 @@ export async function getStatement(playerId: string, month: string | undefined) 
     entries: entries.map((entry) => ({
       id: entry.id,
       kind: entry.kind,
-      kindLabel: KIND_LABEL[asKind(entry.kind)],
+      kindLabel: entry.task?.name ?? KIND_LABEL[asKind(entry.kind)],
       points: entry.points,
       automatic: entry.automatic,
       note: entry.note,

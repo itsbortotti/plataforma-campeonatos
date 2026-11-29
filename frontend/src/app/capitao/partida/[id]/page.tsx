@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils";
 import { ArrowLeft, Radio } from "lucide-react";
 import { formatMatchWhen } from "@/lib/format-date";
 import { MarksEditor } from "@/components/community/MarksEditor";
+import { TaskMarks } from "@/components/community/TaskMarks";
 
 export default async function CaptainMatchPage({
   params,
@@ -195,7 +196,16 @@ export default async function CaptainMatchPage({
       </div>
 
       <section className="rounded-lg border border-border/40 p-4 space-y-2">
-        <h2 className="font-semibold">Comunidade SFL</h2>
+        <h2 className="font-semibold">Tarefas da Comunidade</h2>
+        <p className="text-sm text-muted-foreground">
+          Toque no que cada jogador do seu time fez neste jogo. Os pontos já estão
+          definidos e não mudam nesta tela.
+        </p>
+        <TaskMarks matchId={match.id} mode="captain" />
+      </section>
+
+      <section className="rounded-lg border border-border/40 p-4 space-y-2">
+        <h2 className="font-semibold">Pontualidade e presença</h2>
         <p className="text-sm text-muted-foreground">
           Marque quem chegou na hora, atrasou, ajudou na organização ou faltou.
           A presença também é manual: o sistema não confirma presença sozinho.

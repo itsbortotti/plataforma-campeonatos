@@ -47,6 +47,7 @@ const entityLabel: Record<string, string> = {
   user: "Usuário",
   membership: "Acesso",
   community_score: "Comunidade SFL",
+  community_task: "Tarefas da comunidade",
   community_settings: "Pontos da comunidade",
   community_referral: "Indicação",
   community_month: "Fechamento do mês",

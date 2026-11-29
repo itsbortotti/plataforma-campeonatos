@@ -27,7 +27,8 @@ export function SeasonWorkspaceNav() {
     pathname === "/admin/jogadores" ||
     pathname === "/admin/cartoes" ||
     pathname === "/admin/mensalidades" ||
-    pathname === "/admin/comunidade";
+    pathname === "/admin/comunidade" ||
+    pathname.startsWith("/admin/comunidade/");
 
   if (!show) return null;
 

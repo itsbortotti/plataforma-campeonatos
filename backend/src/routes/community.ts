@@ -13,12 +13,22 @@ import {
   getPublicBoard,
   getStatement,
   grantCouncilBonus,
+  grantMonthTask,
+  listCommunityTasks,
   playerIdForUser,
   rejectReferral,
   reverseEntry,
+  saveCommunityTasks,
   saveMatchMarks,
+  saveMatchTaskMarks,
   saveScoreSettings,
 } from "../community/service.js";
+import {
+  parseCatalogBody,
+  parseMatchTaskMarks,
+  parseMonthTaskBody,
+} from "../community/tasks.js";
+import { currentMonthKey, isMonthKey } from "../billing/domain.js";
 
 function adminOf(request: { adminUser?: AuthUser }): AuthUser {
   const user = request.adminUser;
@@ -141,6 +151,80 @@ export async function communityRoutes(app: FastifyInstance) {
     }
   });
 
+  app.get("/api/admin/community/tasks", async (_request, reply) => {
+    try {
+      return { tasks: await listCommunityTasks() };
+    } catch (error) {
+      return sendCommunityError(reply, error);
+    }
+  });
+
+  app.put("/api/admin/community/tasks", async (request, reply) => {
+    try {
+      const admin = adminOf(request as { adminUser?: AuthUser });
+      const parsed = parseCatalogBody(request.body);
+      if (!parsed.ok) return reply.code(400).send({ error: parsed.message });
+      const tasks = await saveCommunityTasks(parsed.tasks);
+      await writeAudit({
+        userId: admin.id,
+        userEmail: admin.email,
+        action: "update",
+        entityType: "community_task",
+        entityId: "catalog",
+        description: "Atualizou o catálogo de tarefas da Comunidade SFL",
+        details: {
+          tasks: tasks.map((task) => ({
+            code: task.code,
+            name: task.name,
+            points: task.points,
+            active: task.active,
+            sortOrder: task.sortOrder,
+          })),
+        },
+      });
+      return { tasks };
+    } catch (error) {
+      return sendCommunityError(reply, error);
+    }
+  });
+
+  app.post("/api/admin/community/tasks/month", async (request, reply) => {
+    try {
+      const admin = adminOf(request as { adminUser?: AuthUser });
+      const parsed = parseMonthTaskBody(request.body);
+      if (!parsed.ok) return reply.code(400).send({ error: parsed.message });
+      if (parsed.month && !isMonthKey(parsed.month)) {
+        return reply.code(400).send({ error: "Mês inválido." });
+      }
+      const monthKey = parsed.month ?? currentMonthKey();
+      const created = await grantMonthTask({
+        taskId: parsed.taskId,
+        playerId: parsed.playerId,
+        note: parsed.note,
+        monthKey,
+        actorId: admin.id,
+      });
+      await writeAudit({
+        userId: admin.id,
+        userEmail: admin.email,
+        action: "create",
+        entityType: "community_score",
+        entityId: created.id,
+        description: "Lançou tarefa avulsa da Comunidade SFL",
+        details: {
+          taskId: parsed.taskId,
+          playerId: parsed.playerId,
+          monthKey,
+          note: parsed.note,
+          points: created.points,
+        },
+      });
+      return created;
+    } catch (error) {
+      return sendCommunityError(reply, error);
+    }
+  });
+
   app.get("/api/admin/community/matches/:matchId", async (request, reply) => {
     try {
       const { matchId } = z.object({ matchId: z.string().uuid() }).parse(request.params);
@@ -169,6 +253,39 @@ export async function communityRoutes(app: FastifyInstance) {
         entityId: matchId,
         description: "Lançou pontos da Comunidade SFL no jogo",
         details: { marks: body.marks.length },
+      });
+      return saved;
+    } catch (error) {
+      return sendCommunityError(reply, error);
+    }
+  });
+
+  app.post("/api/admin/community/matches/:matchId/tasks", async (request, reply) => {
+    try {
+      const admin = adminOf(request as { adminUser?: AuthUser });
+      const { matchId } = z.object({ matchId: z.string().uuid() }).parse(request.params);
+      const parsed = parseMatchTaskMarks(request.body);
+      if (!parsed.ok) return reply.code(400).send({ error: parsed.message });
+      const saved = await saveMatchTaskMarks({
+        matchId,
+        marks: parsed.marks,
+        actorId: admin.id,
+      });
+      await writeAudit({
+        userId: admin.id,
+        userEmail: admin.email,
+        action: "update",
+        entityType: "community_score",
+        entityId: matchId,
+        description: "Marcou tarefas da Comunidade SFL no jogo",
+        details: {
+          marks: parsed.marks.map((mark) => ({
+            playerId: mark.playerId,
+            taskId: mark.taskId,
+            active: mark.active,
+            note: mark.note ?? null,
+          })),
+        },
       });
       return saved;
     } catch (error) {
@@ -347,12 +464,60 @@ export async function communityRoutes(app: FastifyInstance) {
       if (!info) return reply.code(403).send({ error: "Não é capitão" });
       const { matchId } = z.object({ matchId: z.string().uuid() }).parse(request.params);
       const body = marksSchema.parse(request.body);
-      return await saveMatchMarks({
+      const saved = await saveMatchMarks({
         matchId,
         marks: body.marks,
         actorId: user.id,
         teamId: info.teamId,
       });
+      await writeAudit({
+        userId: user.id,
+        userEmail: user.email,
+        action: "update",
+        entityType: "community_score",
+        entityId: matchId,
+        description: "Lançou pontos da Comunidade SFL no jogo do próprio time",
+        details: { marks: body.marks.length },
+      });
+      return saved;
+    } catch (error) {
+      return sendCommunityError(reply, error);
+    }
+  });
+
+  app.post("/api/captain/community/matches/:matchId/tasks", async (request, reply) => {
+    try {
+      const user = await requireUser(request, reply);
+      if (!user) return;
+      const info = await getCaptainInfo(user.id);
+      if (!info) return reply.code(403).send({ error: "Não é capitão" });
+      const { matchId } = z.object({ matchId: z.string().uuid() }).parse(request.params);
+      const parsed = parseMatchTaskMarks(request.body);
+      if (!parsed.ok) return reply.code(400).send({ error: parsed.message });
+      const saved = await saveMatchTaskMarks({
+        matchId,
+        marks: parsed.marks,
+        actorId: user.id,
+        teamId: info.teamId,
+      });
+      await writeAudit({
+        userId: user.id,
+        userEmail: user.email,
+        action: "update",
+        entityType: "community_score",
+        entityId: matchId,
+        description: "Marcou tarefas da Comunidade SFL no próprio time",
+        details: {
+          teamId: info.teamId,
+          marks: parsed.marks.map((mark) => ({
+            playerId: mark.playerId,
+            taskId: mark.taskId,
+            active: mark.active,
+            note: mark.note ?? null,
+          })),
+        },
+      });
+      return saved;
     } catch (error) {
       return sendCommunityError(reply, error);
     }
