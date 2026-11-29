@@ -38,7 +38,8 @@ export const DEFAULT_SPONSORS: SponsorDto[] = [
     name: "Altivon",
     imageUrl: "/patrocinadores/altivon.png",
     linkUrl: "https://www.altivon.com.br",
-    cardBackground: "light",
+    // Wordmark cinza claro sobre transparência: some no cartão branco.
+    cardBackground: "dark",
   },
   {
     id: "garageflow",
