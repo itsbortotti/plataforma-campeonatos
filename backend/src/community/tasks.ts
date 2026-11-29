@@ -87,7 +87,7 @@ export const COMMUNITY_TASK_SEEDS = [
     requiresNote: true,
     scope: "month" as const,
     detail:
-      "A maior pontuação da Comunidade. Pode ser marcada no jogo ou em um lançamento avulso do mês, com o nome do patrocinador. Os pontos vêm da configuração.",
+      "A maior pontuação da Comunidade, uma vez por jogador no mês. Pode ser marcada num jogo ou num lançamento avulso, com o nome do patrocinador. Marcar de novo no mesmo mês atualiza a mesma marca. Os pontos vêm da configuração.",
   },
 ] as const;
 
@@ -146,6 +146,17 @@ export function taskReferenceKey(code: string, matchId: string, playerId: string
 
 export function monthTaskReferenceKey(code: string, playerId: string, monthKey: string) {
   return `task:${code}:month:${monthKey}:${playerId}`;
+}
+
+/** Tarefa de jogo vale por partida. Tarefa de mês vale uma vez por jogador naquele mês. */
+export function referenceKeyForTask(
+  task: Pick<TaskCatalogItem, "code" | "scope">,
+  input: { matchId: string; playerId: string; monthKey: string },
+) {
+  if (task.scope === "month") {
+    return monthTaskReferenceKey(task.code, input.playerId, input.monthKey);
+  }
+  return taskReferenceKey(task.code, input.matchId, input.playerId);
 }
 
 export function occurredAtForMonth(monthKey: string, now = new Date()): Date {
@@ -349,6 +360,7 @@ export function prepareMatchTaskMarks(input: {
   playerTeamIds: ReadonlyMap<string, string>;
   matchTeamIds: { homeTeamId: string; awayTeamId: string };
   matchId: string;
+  monthKey: string;
   /** Marca que já existe. Tarefa inativa não ganha marca nova, mas a antiga pode ser salva de novo. */
   alreadyActive?: ReadonlySet<string>;
 }): { ok: true; marks: PreparedTaskMark[] } | { ok: false; status: number; message: string } {
@@ -408,7 +420,11 @@ export function prepareMatchTaskMarks(input: {
       points: task.points,
       active: mark.active,
       note,
-      referenceKey: taskReferenceKey(task.code, input.matchId, mark.playerId),
+      referenceKey: referenceKeyForTask(task, {
+        matchId: input.matchId,
+        playerId: mark.playerId,
+        monthKey: input.monthKey,
+      }),
     });
   }
 

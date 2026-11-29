@@ -145,6 +145,7 @@ describe("marcação não escolhe pontos", () => {
     const guest = task("paying_guest");
     const prepared = prepareMatchTaskMarks({
       matchId: MATCH,
+    monthKey: "2026-11",
       catalog: catalog(),
       allowedPlayerIds: new Set([HOME_PLAYER]),
       actor: { role: "admin" },
@@ -178,6 +179,7 @@ describe("permissão do capitão e do admin", () => {
   ) {
     return prepareMatchTaskMarks({
       matchId: MATCH,
+    monthKey: "2026-11",
       catalog: catalog(),
       allowedPlayerIds: new Set(allowed),
       actor,
@@ -203,6 +205,7 @@ describe("permissão do capitão e do admin", () => {
   it("recusa jogo de outro time para o capitão", () => {
     const prepared = prepareMatchTaskMarks({
       matchId: MATCH,
+    monthKey: "2026-11",
       catalog: catalog(),
       allowedPlayerIds: new Set([HOME_PLAYER]),
       actor: { role: "captain", teamId: OTHER },
@@ -218,6 +221,7 @@ describe("permissão do capitão e do admin", () => {
     const guest = task("paying_guest");
     const missing = prepareMatchTaskMarks({
       matchId: MATCH,
+    monthKey: "2026-11",
       catalog: catalog(),
       allowedPlayerIds: new Set([HOME_PLAYER]),
       actor: { role: "admin" },
@@ -232,6 +236,7 @@ describe("permissão do capitão e do admin", () => {
     );
     const turnOn = prepareMatchTaskMarks({
       matchId: MATCH,
+    monthKey: "2026-11",
       catalog: inactive,
       allowedPlayerIds: new Set([HOME_PLAYER]),
       actor: { role: "admin" },
@@ -242,6 +247,7 @@ describe("permissão do capitão e do admin", () => {
     expect(turnOn.ok).toBe(false);
     const turnOff = prepareMatchTaskMarks({
       matchId: MATCH,
+    monthKey: "2026-11",
       catalog: inactive,
       allowedPlayerIds: new Set([HOME_PLAYER]),
       actor: { role: "admin" },
@@ -253,6 +259,7 @@ describe("permissão do capitão e do admin", () => {
 
     const keep = prepareMatchTaskMarks({
       matchId: MATCH,
+    monthKey: "2026-11",
       catalog: inactive,
       allowedPlayerIds: new Set([HOME_PLAYER]),
       actor: { role: "captain", teamId: HOME },
@@ -289,6 +296,59 @@ describe("patrocinador fora do jogo e catálogo", () => {
       monthKey: "2026-11",
     });
     expect(ball.ok).toBe(false);
+  });
+
+  it("não empilha o patrocinador em cada jogo e no lançamento do mês", () => {
+    const sponsor = task("sponsor");
+    const otherMatch = "cccccccc-cccc-4ccc-8ccc-ccccccccccc2";
+    const shared = {
+      catalog: catalog(),
+      allowedPlayerIds: new Set([HOME_PLAYER]),
+      actor: { role: "admin" as const },
+      playerTeamIds: new Map([[HOME_PLAYER, HOME]]),
+      matchTeamIds: { homeTeamId: HOME, awayTeamId: AWAY },
+      monthKey: "2026-11",
+      marks: [
+        {
+          playerId: HOME_PLAYER,
+          taskId: sponsor.id,
+          active: true,
+          note: "Padaria do Zé",
+        },
+      ],
+    };
+    const first = prepareMatchTaskMarks({ ...shared, matchId: MATCH });
+    const second = prepareMatchTaskMarks({ ...shared, matchId: otherMatch });
+    const standalone = prepareMonthTask({
+      task: sponsor,
+      playerId: HOME_PLAYER,
+      note: "Padaria do Zé",
+      monthKey: "2026-11",
+    });
+    expect(first.ok && second.ok && standalone.ok).toBe(true);
+    if (!first.ok || !second.ok || !standalone.ok) return;
+    expect(first.marks[0]?.referenceKey).toBe(standalone.referenceKey);
+    expect(second.marks[0]?.referenceKey).toBe(standalone.referenceKey);
+    expect(first.marks[0]?.points).toBe(SPONSOR_POINTS);
+
+    const nextMonth = prepareMatchTaskMarks({ ...shared, matchId: MATCH, monthKey: "2026-12" });
+    expect(nextMonth.ok).toBe(true);
+    if (!nextMonth.ok) return;
+    expect(nextMonth.marks[0]?.referenceKey).not.toBe(standalone.referenceKey);
+
+    const ball = prepareMatchTaskMarks({
+      ...shared,
+      matchId: MATCH,
+      marks: [{ playerId: HOME_PLAYER, taskId: task("fetch_ball").id, active: true }],
+    });
+    const ballAgain = prepareMatchTaskMarks({
+      ...shared,
+      matchId: otherMatch,
+      marks: [{ playerId: HOME_PLAYER, taskId: task("fetch_ball").id, active: true }],
+    });
+    expect(ball.ok && ballAgain.ok).toBe(true);
+    if (!ball.ok || !ballAgain.ok) return;
+    expect(ball.marks[0]?.referenceKey).not.toBe(ballAgain.marks[0]?.referenceKey);
   });
 
   it("a configuração edita nome, pontos, ativo e ordem", () => {

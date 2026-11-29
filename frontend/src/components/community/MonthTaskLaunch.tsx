@@ -68,8 +68,9 @@ export function MonthTaskLaunch({
       <div>
         <h3 className="font-semibold">Lançamento fora do jogo</h3>
         <p className="text-sm text-muted-foreground">
-          Vale para o mês, sem escolher uma partida. O ponto continua sendo o da
-          configuração: <span className="font-semibold text-foreground">{signed(task.points)}</span>.
+          Uma vez por jogador neste mês, sem escolher uma partida. Marcar de novo
+          atualiza a mesma marca. O ponto continua sendo o da configuração:{" "}
+          <span className="font-semibold text-foreground">{signed(task.points)}</span>.
         </p>
       </div>
       {monthTasks.length > 1 ? (

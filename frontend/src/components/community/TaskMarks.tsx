@@ -14,6 +14,7 @@ type TaskInfo = {
   points: number;
   active: boolean;
   requiresNote: boolean;
+  scope: "match" | "month";
 };
 
 type PlayerRow = {
@@ -36,6 +37,13 @@ type Cell = { active: boolean; note: string };
 
 function signed(points: number) {
   return points > 0 ? `+${points}` : String(points);
+}
+
+function pointsCaption(task: Pick<TaskInfo, "points" | "scope" | "active">) {
+  const value = signed(task.points);
+  const once = task.scope === "month" ? " · 1 vez no mês" : "";
+  const inactive = task.active ? "" : " · inativa";
+  return `${value}${once}${inactive}`;
 }
 
 function fold(value: string) {
@@ -291,7 +299,7 @@ export function TaskMarks({
               }`}
             >
               <span className="block text-sm font-semibold">{task.name}</span>
-              <span className="block text-xs font-bold">{signed(task.points)}</span>
+              <span className="block text-xs font-bold">{pointsCaption(task)}</span>
             </button>
           ))}
         </div>
@@ -355,8 +363,7 @@ export function TaskMarks({
                                 >
                                   <span className="block text-sm font-semibold leading-snug">{task.name}</span>
                                   <span className={`block text-xs font-bold ${draft.active ? "text-primary-foreground/80" : "text-muted-foreground"}`}>
-                                    {signed(task.points)}
-                                    {!task.active ? " · inativa" : ""}
+                                    {pointsCaption(task)}
                                   </span>
                                 </button>
                                 {task.requiresNote && draft.active ? (
@@ -425,7 +432,7 @@ function BulkRow({
         }`}
       >
         {cell.active ? "Marcado" : "Toque para marcar"}
-        <span className="mt-0.5 block text-xs font-bold">{signed(task.points)} · {task.name}</span>
+        <span className="mt-0.5 block text-xs font-bold">{pointsCaption(task)} · {task.name}</span>
       </button>
       {task.requiresNote && cell.active ? (
         <Input
