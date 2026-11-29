@@ -64,7 +64,11 @@ export function Header() {
           className="flex items-center gap-2.5 shrink-0 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50"
           aria-label={`${brand.siteName} — início`}
         >
-          <SystemLogo size={40} className="rounded-xl ring-1 ring-white/20" />
+          <SystemLogo
+            size={40}
+            priority
+            className="rounded-xl ring-1 ring-white/20"
+          />
           <span className="font-display text-xl tracking-wide text-white leading-none">
             {brand.siteName}
           </span>

@@ -4,13 +4,32 @@ export const SYSTEM_TAGLINE = "Plataforma de campeonatos";
 export const SYSTEM_DESCRIPTION =
   "Hub de campeonatos: classificação, calendário, elencos e estatísticas.";
 /**
- * Marca do sistema: bola (futebol) + SFL + 3 pontos (vários campeonatos
- * sob a mesma casa). Não usar o emblema do campeonato SFL aqui.
+ * Marca provisória do Campeonato S.F.L (votação em 01/12).
+ *
+ * O arquivo canônico é `public/brand/campeonato-sfl.png`.
+ * Para trocar a marca, substitua esse PNG e rode
+ * `python3 frontend/scripts/build-league-brand.py`.
+ * Os caminhos abaixo não mudam: header, login, admin, jogador,
+ * loja, favicon, ícones e Open Graph leem daqui.
  */
-export const SYSTEM_LOGO_SRC = "/images/system-logo.svg";
+export const LEAGUE_LOGO_ALT = "Campeonato S.F.L";
+export const LEAGUE_LOGO_SRC = "/brand/campeonato-sfl.png";
+export const LEAGUE_OG_IMAGE = "/brand/og.png";
+export const LEAGUE_APPLE_TOUCH_ICON = "/brand/apple-touch-icon.png";
+export const LEAGUE_ICON_192 = "/icons/icon-192x192.png";
+export const LEAGUE_ICON_512 = "/icons/icon-512x512.png";
+
+/** Chrome do site quando as configurações não têm um logo próprio. */
+export const SYSTEM_LOGO_SRC = LEAGUE_LOGO_SRC;
 export const SYSTEM_MASTER_LABEL = "Master";
-/** Emblema do campeonato SFL (não usar no chrome do sistema). */
-export const COMPETITION_SFL_LOGO_SRC = "/images/competitions/sfl.png";
+/** Emblema do campeonato S.F.L. Mesmo arquivo da marca provisória. */
+export const COMPETITION_SFL_LOGO_SRC = LEAGUE_LOGO_SRC;
+
+/** Logos antigos que deixaram de ser a marca. Caem no arquivo canônico. */
+const RETIRED_BUILTIN_LOGOS = new Set([
+  "/images/system-logo.svg",
+  "/images/logo.png",
+]);
 
 export type SponsorBrand = {
   id: string;
@@ -82,7 +101,9 @@ export const DEFAULT_BRAND: SystemBrand = {
 };
 
 export function resolveLogoSrc(brand: Pick<SystemBrand, "logoUrl">) {
-  return brand.logoUrl?.trim() || SYSTEM_LOGO_SRC;
+  const custom = brand.logoUrl?.trim() ?? "";
+  if (!custom || RETIRED_BUILTIN_LOGOS.has(custom)) return LEAGUE_LOGO_SRC;
+  return custom;
 }
 
 export function resolveSponsors(brand: Pick<SystemBrand, "sponsors">) {

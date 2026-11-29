@@ -1,6 +1,8 @@
 import Link from "next/link";
+import Image from "next/image";
 import { apiGet } from "@/lib/api";
 import { ApiError } from "@/lib/api-error";
+import { LEAGUE_LOGO_ALT, LEAGUE_LOGO_SRC } from "@/lib/brand";
 import { pageMetadata } from "@/lib/seo";
 import { ReferralForm } from "@/components/community/ReferralForm";
 import { CommunityRulesTable } from "@/components/community/CommunityRulesTable";
@@ -77,15 +79,25 @@ export default async function ComunidadePage({
 
   return (
     <div className="mx-auto max-w-6xl px-4 sm:px-5 py-8 sm:py-12 space-y-10">
-      <header className="space-y-3 max-w-3xl">
-        <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground">
-          Ranking mensal
-        </p>
-        <h1 className="text-4xl sm:text-5xl font-black tracking-tight">Comunidade SFL</h1>
-        <p className="text-muted-foreground text-base leading-relaxed">
-          O ranking zera no dia 1º de cada mês, no horário de Brasília. Quem termina
-          em primeiro ganha a mensalidade do mês seguinte.
-        </p>
+      <header className="flex items-start gap-4 max-w-3xl">
+        <Image
+          src={LEAGUE_LOGO_SRC}
+          alt={LEAGUE_LOGO_ALT}
+          width={72}
+          height={72}
+          className="rounded-full ring-1 ring-border"
+          priority
+        />
+        <div className="space-y-3">
+          <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground">
+            Ranking mensal
+          </p>
+          <h1 className="text-4xl sm:text-5xl font-black tracking-tight">Comunidade SFL</h1>
+          <p className="text-muted-foreground text-base leading-relaxed">
+            O ranking zera no dia 1º de cada mês, no horário de Brasília. Quem termina
+            em primeiro ganha a mensalidade do mês seguinte.
+          </p>
+        </div>
       </header>
 
       {error || !board ? (

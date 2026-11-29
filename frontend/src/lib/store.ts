@@ -1,3 +1,5 @@
+import { LEAGUE_LOGO_SRC } from "@/lib/brand";
+
 export type StoreKind = "jersey" | "jacket" | "cap" | "bottle";
 
 export type StoreScope = {
@@ -61,8 +63,8 @@ export const STORE_KIND_LABEL: Record<StoreKind, string> = {
 
 export const STORE_SIZES = ["PP", "P", "M", "G", "GG", "XG", "Único"] as const;
 
-/** Escudo da liga que já vive no site, quando o campeonato ainda não tem logo. */
-export const LEAGUE_CREST_FALLBACK = "/images/competitions/sfl.png";
+/** Escudo da liga quando o campeonato ainda não tem logo. Mesmo arquivo de LEAGUE_LOGO_SRC. */
+export const LEAGUE_CREST_FALLBACK = LEAGUE_LOGO_SRC;
 
 export function formatBrlFrom(priceFrom: string | null): string | null {
   if (!priceFrom) return null;

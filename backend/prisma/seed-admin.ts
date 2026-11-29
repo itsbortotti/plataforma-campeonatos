@@ -8,6 +8,7 @@ import {
   seedAdminResetPasswordEnabled,
   seedPasswordError,
 } from "./seed-admin-policy.ts";
+import { LEAGUE_LOGO_SRC } from "../src/brand.ts";
 
 const prisma = new PrismaClient();
 
@@ -39,12 +40,12 @@ async function main() {
       slug: "sfl",
       name: "Super Football League",
       description: "Campeonato principal SFL",
-      logoUrl: "/images/competitions/sfl.png",
+      logoUrl: LEAGUE_LOGO_SRC,
       isActive: true,
     },
     update: {
       name: "Super Football League",
-      logoUrl: "/images/competitions/sfl.png",
+      logoUrl: LEAGUE_LOGO_SRC,
       isActive: true,
     },
   });

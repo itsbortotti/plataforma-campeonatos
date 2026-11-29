@@ -12,6 +12,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { toPng } from "html-to-image";
+import { LEAGUE_LOGO_ALT, LEAGUE_LOGO_SRC } from "@/lib/brand";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -716,8 +717,8 @@ function ReportBody({
         }}
       >
         <Image
-          src="/images/competitions/sfl.png"
-          alt="SFL"
+          src={LEAGUE_LOGO_SRC}
+          alt={LEAGUE_LOGO_ALT}
           width={44}
           height={44}
           style={{ borderRadius: 999 }}

@@ -8,7 +8,7 @@ import {
 } from "@/lib/queries";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
-import { DEFAULT_BRAND, type SystemBrand } from "@/lib/brand";
+import { DEFAULT_BRAND, LEAGUE_LOGO_ALT, LEAGUE_LOGO_SRC, type SystemBrand } from "@/lib/brand";
 import { formatDate } from "@/lib/format-date";
 import { apiGet } from "@/lib/api-server";
 import {
@@ -44,7 +44,6 @@ export async function generateMetadata() {
     title,
     description,
     path: "/",
-    image: "/og",
     siteName,
   });
 }
@@ -83,6 +82,14 @@ export default async function HomePage() {
           <div className="absolute inset-0 bg-gradient-to-r from-[#0B1220]/80 via-transparent to-transparent" />
 
           <div className="relative z-10 mx-auto flex min-h-[100svh] max-w-6xl flex-col justify-end px-4 pb-16 pt-28 sm:px-5 sm:pb-24">
+            <Image
+              src={LEAGUE_LOGO_SRC}
+              alt={LEAGUE_LOGO_ALT}
+              width={112}
+              height={112}
+              priority
+              className="mb-6 rounded-full ring-1 ring-white/25"
+            />
             <p className="animate-sfl-fade font-display text-5xl sm:text-7xl md:text-8xl tracking-wide text-white leading-none">
               {brand.siteName}
             </p>
