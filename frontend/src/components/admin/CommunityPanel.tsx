@@ -145,7 +145,6 @@ export function CommunityPanel({ data }: { data: CommunityOverview }) {
   const [statementMonth, setStatementMonth] = useState(data.month);
   const [statement, setStatement] = useState<Statement | null>(null);
   const [linkFor, setLinkFor] = useState<Record<string, string>>({});
-  const [taskRevision, setTaskRevision] = useState(0);
 
   useEffect(() => {
     setSettings(data.settings);
@@ -309,7 +308,7 @@ export function CommunityPanel({ data }: { data: CommunityOverview }) {
         {matchId ? (
           <div className="space-y-3">
             <h3 className="font-semibold">Tarefas do jogo</h3>
-            <TaskMarks key={`${matchId}-tasks-${taskRevision}`} matchId={matchId} mode="admin" />
+            <TaskMarks key={`${matchId}-tasks`} matchId={matchId} mode="admin" />
           </div>
         ) : null}
         {matchId ? <RoundLaunch key={matchId} matchId={matchId} /> : null}
@@ -361,12 +360,7 @@ export function CommunityPanel({ data }: { data: CommunityOverview }) {
           </Button>
         </form>
 
-        <MonthTaskLaunch
-          tasks={data.tasks ?? []}
-          players={data.players}
-          month={data.month}
-          onSaved={() => setTaskRevision((current) => current + 1)}
-        />
+        <MonthTaskLaunch tasks={data.tasks ?? []} players={data.players} month={data.month} />
       </TabsContent>
 
       <TabsContent value="indicacoes" className="space-y-6 pt-4">

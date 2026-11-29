@@ -29,12 +29,10 @@ export function MonthTaskLaunch({
   tasks,
   players,
   month,
-  onSaved,
 }: {
   tasks: TaskRow[];
   players: PlayerOption[];
   month: string;
-  onSaved?: () => void;
 }) {
   const monthTasks = tasks.filter((task) => task.scope === "month" && task.active);
   const [taskId, setTaskId] = useState(monthTasks[0]?.id ?? "");
@@ -59,7 +57,6 @@ export function MonthTaskLaunch({
         })
           .then(() => {
             setNote("");
-            onSaved?.();
             toast.success("Lançamento do mês salvo.");
           })
           .catch((error: unknown) => {
