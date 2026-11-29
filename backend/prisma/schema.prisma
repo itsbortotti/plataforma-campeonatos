@@ -125,6 +125,7 @@ model User {
   communityReferralsCreated CommunityReferral[]  @relation("CommunityReferralAuthor")
   communityReferralsReviewed CommunityReferral[] @relation("CommunityReferralReviewer")
   communityMonthsClosed    CommunityMonthClose[]
+  playerAccessLinks        PlayerAccessLink[]
 
   @@index([displayName])
   @@map("users")
@@ -265,6 +266,8 @@ model Player {
   position  PlayerPosition
   photoUrl  String?        @map("photo_url")
   email     String?
+  /// Celular BR em E.164 (+55DD9XXXXXXXX). Nulo só em cadastros antigos.
+  phone     String?        @unique
   isActive  Boolean        @default(true) @map("is_active")
   userId    String?        @map("user_id") @db.Uuid
   createdAt DateTime       @default(now()) @map("created_at")
@@ -287,6 +290,10 @@ model Player {
   referralsMade     CommunityReferral[] @relation("ReferralReferrer")
   referralsReceived CommunityReferral[] @relation("ReferralReferred")
   communityTitles   CommunityMonthClose[]
+  accessLinks       PlayerAccessLink[]
+  storeInterests    StoreInterest[]
+  storeOrders       StoreOrder[]
+  orphanPayments    BillingOrphanPayment[]
 
   @@index([userId])
   @@index([email])
@@ -554,6 +561,16 @@ enum BillingChargeStatus {
   canceled
 }
 
+/// Mensalidade: pending → paid | waived | canceled. Pago é terminal.
+enum MonthChargeState {
+  pending
+  paid
+  waived
+  canceled
+
+  @@map("month_charge_state")
+}
+
 /// Valores da mensalidade e da multa de suspensão. Singleton (id = default).
 model BillingSettings {
   id                       String   @id @default("default")
@@ -585,6 +602,9 @@ model PlayerBilling {
   mobilePhone         String?             @map("mobile_phone")
   cardLast4           String?             @map("card_last4")
   cardBrand           String?             @map("card_brand")
+  /// Token do Asaas. Nunca guardar número ou CVV.
+  creditCardToken     String?             @map("credit_card_token")
+  autoChargeCard      Boolean             @default(false) @map("auto_charge_card")
   createdAt           DateTime            @default(now()) @map("created_at")
   updatedAt           DateTime            @updatedAt @map("updated_at")
 
@@ -620,15 +640,37 @@ model BillingCharge {
 
   playerBilling  PlayerBilling @relation(fields: [playerBillingId], references: [id], onDelete: Cascade)
   cardReset      CardReset?    @relation(fields: [cardResetId], references: [id], onDelete: SetNull)
-  /// Isenção da mensalidade (campeão da Comunidade SFL). Não cria nem apaga cobrança.
+  /// Isenção da mensalidade (campeão da Comunidade SFL).
   waivedAt       DateTime?     @map("waived_at")
   waiverReason   String?       @map("waiver_reason")
+  /// Estado da mensalidade. Nulo na multa de suspensão.
+  monthState     MonthChargeState? @map("month_state")
+  /// Lock otimista. Sobe a cada transição da mensalidade.
+  version        Int               @default(0)
   communityPrize CommunityMonthClose?
 
   @@index([referenceMonth, status])
   @@index([playerBillingId, referenceMonth])
   @@index([kind, status])
+  /// Índice parcial no SQL: uma mensalidade por jogador e mês, em qualquer estado.
   @@map("billing_charges")
+}
+
+/// Cobrança do Asaas que não cabe na linha do mês. Não é cancelada automaticamente.
+model BillingOrphanPayment {
+  id             String    @id @default(uuid()) @db.Uuid
+  asaasPaymentId String    @unique @map("asaas_payment_id")
+  playerId       String?   @map("player_id") @db.Uuid
+  referenceMonth String?   @map("reference_month")
+  status         String?
+  note           String
+  resolvedAt     DateTime? @map("resolved_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  player Player? @relation(fields: [playerId], references: [id], onDelete: SetNull)
+
+  @@index([referenceMonth, resolvedAt])
+  @@map("billing_orphan_payments")
 }
 
 /// Idempotência do webhook. A chave é o id do evento enviado pelo Asaas.
@@ -894,6 +936,7 @@ model StoreProduct {
 
   team      Team?           @relation(fields: [teamId], references: [id], onDelete: Cascade)
   interests StoreInterest[]
+  orders    StoreOrder[]
 
   @@unique([teamKey, kind])
   @@index([teamId, active, sortOrder])
@@ -905,6 +948,7 @@ model StoreInterest {
   id           String   @id @default(uuid()) @db.Uuid
   productId    String   @map("product_id") @db.Uuid
   teamId       String?  @map("team_id") @db.Uuid
+  playerId     String?  @map("player_id") @db.Uuid
   buyerName    String   @map("buyer_name")
   phone        String
   size         String?
@@ -914,8 +958,70 @@ model StoreInterest {
 
   product StoreProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
   team    Team?        @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  player  Player?      @relation(fields: [playerId], references: [id], onDelete: SetNull)
 
   @@index([productId, createdAt])
   @@index([createdAt])
+  @@index([playerId])
   @@map("store_interests")
+}
+
+/// Código de 6 dígitos do portal. Só o hash fica no banco.
+model PlayerLoginCode {
+  id         String    @id @default(uuid()) @db.Uuid
+  phone      String
+  codeHash   String    @map("code_hash")
+  expiresAt  DateTime  @map("expires_at")
+  attempts   Int       @default(0)
+  consumedAt DateTime? @map("consumed_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  @@index([phone, createdAt])
+  @@map("player_login_codes")
+}
+
+/// Link de acesso de uso único, gerado pelo admin.
+model PlayerAccessLink {
+  id          String    @id @default(uuid()) @db.Uuid
+  playerId    String    @map("player_id") @db.Uuid
+  tokenHash   String    @unique @map("token_hash")
+  expiresAt   DateTime  @map("expires_at")
+  usedAt      DateTime? @map("used_at")
+  createdById String?   @map("created_by_id") @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  player    Player @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  createdBy User?  @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([playerId, createdAt])
+  @@map("player_access_links")
+}
+
+enum StoreOrderStatus {
+  pending
+  paid
+  canceled
+}
+
+/// Compra no portal quando o produto tem preço e não tem link externo.
+model StoreOrder {
+  id             String           @id @default(uuid()) @db.Uuid
+  playerId       String           @map("player_id") @db.Uuid
+  productId      String           @map("product_id") @db.Uuid
+  status         StoreOrderStatus @default(pending)
+  valueCents     Int              @map("value_cents")
+  billingType    String           @map("billing_type")
+  asaasPaymentId String?          @unique @map("asaas_payment_id")
+  invoiceUrl     String?          @map("invoice_url")
+  size           String?
+  customName     String?          @map("custom_name")
+  customNumber   String?          @map("custom_number")
+  createdAt      DateTime         @default(now()) @map("created_at")
+  paidAt         DateTime?        @map("paid_at")
+
+  player  Player       @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  product StoreProduct @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@index([playerId, createdAt])
+  @@map("store_orders")
 }

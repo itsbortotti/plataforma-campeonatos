@@ -1,6 +1,9 @@
 import { Prisma, type CommunityScoreKind, type Match, type Player, type Team } from "@prisma/client";
 import { prisma } from "../core/prisma.js";
-import { currentMonthKey, deriveAccountStatus, isMonthKey, saoPauloDate, type ChargeStatus } from "../billing/domain.js";
+import { currentMonthKey, isMonthKey } from "../billing/domain.js";
+import { BillingError } from "../billing/service.js";
+import { waivePlayerMonth } from "../billing/month-batch.js";
+import { waiverChangesMonth } from "../billing/month-state.js";
 import {
   KIND_LABEL,
   TIE_BREAK_RULE,
@@ -280,7 +283,7 @@ export async function getMatchMarks(matchId: string, teamId?: string) {
       matchId,
       reversedAt: null,
       automatic: false,
-      kind: { in: ["on_time", "late", "help", "presence", "no_show"] },
+      kind: { in: ["on_time", "late", "help", "presence", "no_show", "referral", "council_bonus"] },
     },
   });
   const slots = new Map(
@@ -290,6 +293,8 @@ export async function getMatchMarks(matchId: string, teamId?: string) {
         arrival: null as "on_time" | "late" | null,
         helpPoints: null as number | null,
         attendance: null as "presence" | "no_show" | null,
+        referral: false,
+        council: false,
       },
     ]),
   );
@@ -301,6 +306,8 @@ export async function getMatchMarks(matchId: string, teamId?: string) {
     if (mark.kind === "help") slot.helpPoints = mark.points;
     if (mark.kind === "presence") slot.attendance = "presence";
     if (mark.kind === "no_show") slot.attendance = "no_show";
+    if (mark.kind === "referral") slot.referral = true;
+    if (mark.kind === "council_bonus") slot.council = true;
   }
   return {
     match: {
@@ -318,6 +325,8 @@ export async function getMatchMarks(matchId: string, teamId?: string) {
       noShowPoints: settings.noShowPoints,
       helpCapPerMatch: settings.helpCapPerMatch,
       helpChoices: helpChoices(settings),
+      referralPoints: settings.referralPoints,
+      councilBonusPoints: settings.councilBonusPoints,
     },
     players: players.map((player) => ({
       ...player,
@@ -331,6 +340,9 @@ export type MarkInput = {
   arrival: "on_time" | "late" | "none";
   helpPoints: number;
   attendance: "presence" | "no_show" | "none";
+  /** Ausente: não mexe no lançamento. O editor antigo não envia estes campos. */
+  referral?: boolean;
+  council?: boolean;
 };
 
 export async function saveMatchMarks(input: {
@@ -338,6 +350,8 @@ export async function saveMatchMarks(input: {
   marks: MarkInput[];
   actorId: string;
   teamId?: string;
+  /** Indicação e bônus do conselho só o admin lança. O capitão não. */
+  allowBonus?: boolean;
 }) {
   const match = await loadMatch(input.matchId);
   if (input.teamId && match.homeTeamId !== input.teamId && match.awayTeamId !== input.teamId) {
@@ -382,6 +396,30 @@ export async function saveMatchMarks(input: {
         active: mark.helpPoints > 0,
         note: "Ajuda na organização",
       });
+      const referral = input.allowBonus ? mark.referral : undefined;
+      const council = input.allowBonus ? mark.council : undefined;
+      if (referral !== undefined) {
+        await setMark(tx, {
+          match,
+          playerId: mark.playerId,
+          actorId: input.actorId,
+          kind: "referral",
+          points: settings.referralPoints,
+          active: referral,
+          note: "Indicação neste jogo",
+        });
+      }
+      if (council !== undefined) {
+        await setMark(tx, {
+          match,
+          playerId: mark.playerId,
+          actorId: input.actorId,
+          kind: "council_bonus",
+          points: settings.councilBonusPoints,
+          active: council,
+          note: "Bônus do conselho neste jogo",
+        });
+      }
     }
   });
   return getMatchMarks(input.matchId, input.teamId);
@@ -762,81 +800,41 @@ export async function closeCommunityMonth(actor: Actor, monthKey: string) {
     throw new CommunityError(400, "Ninguém com pontos positivos para ser campeão neste mês.");
   }
   const prizeMonth = nextMonthKey(monthKey);
-  const now = new Date();
+  const reason = `Isenção Comunidade SFL — campeão de ${monthLabel(monthKey)}`;
+  let waived = false;
+  let chargeId: string | null = null;
+  let prizeNote = `Isenção registrada na mensalidade de ${monthLabel(prizeMonth)}.`;
+  try {
+    const result = await waivePlayerMonth(actor, {
+      playerId: leader.playerId,
+      month: prizeMonth,
+      reason,
+    });
+    chargeId = result.chargeId;
+    waived = waiverChangesMonth(result.state);
+    if (!waived) {
+      prizeNote = `Prêmio registrado. A mensalidade de ${monthLabel(prizeMonth)} já estava paga, então a isenção não foi aplicada. Se o valor não for devido, faça o estorno manual no Asaas.`;
+    }
+  } catch (error) {
+    if (error instanceof BillingError) throw new CommunityError(error.statusCode, error.message);
+    throw error;
+  }
 
   try {
-    return await prisma.$transaction(async (tx) => {
-      const openCharge = await tx.billingCharge.findFirst({
-        where: {
-          kind: "subscription",
-          referenceMonth: prizeMonth,
-          waivedAt: null,
-          status: { in: ["pending", "overdue"] },
-          playerBilling: { playerId: leader.playerId },
-        },
-        orderBy: { dueDate: "asc" },
-      });
-      const paidCharge = openCharge
-        ? null
-        : await tx.billingCharge.findFirst({
-            where: {
-              kind: "subscription",
-              referenceMonth: prizeMonth,
-              status: { in: ["received", "confirmed"] },
-              playerBilling: { playerId: leader.playerId },
-            },
-            orderBy: { dueDate: "asc" },
-          });
-      const charge = openCharge;
-      let waived = false;
-      let prizeNote = paidCharge
-        ? `Prêmio registrado. A mensalidade de ${monthLabel(prizeMonth)} já estava paga, então a isenção não foi aplicada.`
-        : "Prêmio registrado. Não havia mensalidade deste jogador no mês seguinte, então nenhuma cobrança foi criada.";
-      if (charge) {
-        const reason = `Isenção Comunidade SFL — campeão de ${monthLabel(monthKey)}`;
-        await tx.billingCharge.update({
-          where: { id: charge.id },
-          data: { waivedAt: now, waiverReason: reason },
-        });
-        waived = true;
-        prizeNote = `Isenção registrada na mensalidade de ${monthLabel(prizeMonth)}.`;
-        const charges = await tx.billingCharge.findMany({
-          where: {
-            kind: "subscription",
-            playerBilling: { playerId: leader.playerId },
-          },
-          select: { status: true, dueDate: true, waivedAt: true },
-        });
-        const status = deriveAccountStatus(
-          charges
-            .filter((item) => item.status !== "canceled")
-            .map((item) => ({
-              kind: "subscription" as const,
-              status: (item.waivedAt ? "received" : item.status) as ChargeStatus,
-              dueDate: item.dueDate.toISOString().slice(0, 10),
-            })),
-          saoPauloDate(now),
-        );
-        await tx.playerBilling.update({
-          where: { playerId: leader.playerId },
-          data: { status },
-        });
-      }
-      return tx.communityMonthClose.create({
-        data: {
-          monthKey,
-          championPlayerId: leader.playerId,
-          championName: leader.name,
-          championNickname: leader.nickname,
-          championPoints: leader.points,
-          tieBreakPoints: leader.tieBreakPoints,
-          prizeMonth,
-          billingChargeId: charge?.id ?? null,
-          waived,
-          prizeNote,
-          closedById: actor.id,
-        },
-      });
+    return await prisma.communityMonthClose.create({
+      data: {
+        monthKey,
+        championPlayerId: leader.playerId,
+        championName: leader.name,
+        championNickname: leader.nickname,
+        championPoints: leader.points,
+        tieBreakPoints: leader.tieBreakPoints,
+        prizeMonth,
+        billingChargeId: chargeId,
+        waived,
+        prizeNote,
+        closedById: actor.id,
+      },
     });
   } catch (error) {
     if (isUniqueConstraint(error)) {

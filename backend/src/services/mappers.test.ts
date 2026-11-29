@@ -10,6 +10,7 @@ function player(email: string): Player {
     position: "ATA",
     photoUrl: null,
     email,
+    phone: "+5511988887777",
     isActive: true,
     userId: "22222222-2222-4222-8222-222222222222",
     createdAt: new Date("2026-01-01T00:00:00.000Z"),
@@ -23,8 +24,10 @@ describe("mapPlayer público", () => {
     const json = JSON.stringify(pub);
 
     expect(pub).not.toHaveProperty("email");
+    expect(pub).not.toHaveProperty("phone");
     expect(pub).not.toHaveProperty("userId");
     expect(json).not.toContain(email);
+    expect(json).not.toContain("+5511988887777");
     expect(json).not.toContain("22222222-2222-4222-8222-222222222222");
     expect(pub).toMatchObject({
       id: "11111111-1111-4111-8111-111111111111",
@@ -37,6 +40,7 @@ describe("mapPlayer público", () => {
     const email = "jogador@example.com";
     const admin = mapPlayerAdmin(player(email));
     expect(admin.email).toBe(email);
+    expect(admin.phone).toBe("+5511988887777");
     expect(admin.userId).toBe("22222222-2222-4222-8222-222222222222");
   });
 });

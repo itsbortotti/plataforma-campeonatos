@@ -15,6 +15,7 @@ function playerFieldsFromForm(formData: FormData) {
     position: String(formData.get("position") ?? "MEI"),
     photoUrl: photoRaw || null,
     email: String(formData.get("email") ?? "") || null,
+    phone: String(formData.get("phone") ?? ""),
     isActive: formData.get("isActive") !== "false",
     seasonId: String(formData.get("seasonId") ?? "") || undefined,
     teamId: teamRaw && teamRaw !== "none" ? teamRaw : null,

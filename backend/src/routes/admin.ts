@@ -15,6 +15,14 @@ import {
 import { requireAdmin } from "../core/auth.js";
 import { prisma } from "../core/prisma.js";
 import { writeAudit } from "../services/audit.js";
+import { formatZodError, isZodError } from "../core/zod-errors.js";
+import {
+  patchPlayerName,
+  patchPlayerPhone,
+  PlayerContactError,
+  requirePlayerName,
+  requirePlayerPhone,
+} from "../services/player-contact.js";
 import { mapMatch, mapPlayerAdmin, mapTeam } from "../services/mappers.js";
 import { liveBus } from "../services/live-bus.js";
 import {
@@ -237,6 +245,14 @@ export async function adminRoutes(app: FastifyInstance) {
   });
 
   // ── Players ──
+  app.get("/api/admin/players/missing-phone", async () => {
+    return prisma.player.findMany({
+      where: { OR: [{ phone: null }, { phone: "" }] },
+      orderBy: { name: "asc" },
+      select: { id: true, name: true, nickname: true, isActive: true },
+    });
+  });
+
   app.get("/api/admin/players", async (request) => {
     const raw = z
       .object({ all: z.enum(["1", "true"]).optional() })
@@ -281,7 +297,8 @@ export async function adminRoutes(app: FastifyInstance) {
     );
   });
 
-  app.post("/api/admin/players", async (request) => {
+  app.post("/api/admin/players", async (request, reply) => {
+    try {
     const admin = (request as unknown as { adminUser: { id: string; email: string } }).adminUser;
     const body = z
       .object({
@@ -290,10 +307,13 @@ export async function adminRoutes(app: FastifyInstance) {
         position: z.nativeEnum(PlayerPosition),
         photoUrl: z.string().nullable().optional(),
         email: z.string().email().nullable().optional(),
+        phone: z.string().max(20).optional(),
         isActive: z.boolean().optional(),
         linkByEmail: z.boolean().optional(),
       })
       .parse(request.body);
+    const name = requirePlayerName(body.name);
+    const phone = requirePlayerPhone(body.phone);
 
     let userId: string | null = null;
     if (body.linkByEmail && body.email) {
@@ -305,11 +325,12 @@ export async function adminRoutes(app: FastifyInstance) {
 
     const player = await prisma.player.create({
       data: {
-        name: body.name,
+        name,
         nickname: body.nickname,
         position: body.position,
         photoUrl: body.photoUrl ?? null,
         email: body.email?.toLowerCase() ?? null,
+        phone,
         isActive: body.isActive ?? true,
         userId,
       },
@@ -324,9 +345,19 @@ export async function adminRoutes(app: FastifyInstance) {
       details: body,
     });
     return mapPlayerAdmin(player);
+    } catch (error) {
+      if (error instanceof PlayerContactError) {
+        return reply.code(400).send({ error: error.message });
+      }
+      if (isZodError(error)) {
+        return reply.code(400).send({ error: formatZodError(error) });
+      }
+      throw error;
+    }
   });
 
-  app.patch("/api/admin/players/:id", async (request) => {
+  app.patch("/api/admin/players/:id", async (request, reply) => {
+    try {
     const admin = (request as unknown as { adminUser: { id: string; email: string } }).adminUser;
     const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
     const body = z
@@ -336,6 +367,7 @@ export async function adminRoutes(app: FastifyInstance) {
         position: z.nativeEnum(PlayerPosition).optional(),
         photoUrl: z.string().nullable().optional(),
         email: z.string().email().nullable().optional(),
+        phone: z.string().max(20).optional(),
         isActive: z.boolean().optional(),
         linkByEmail: z.boolean().optional(),
         userId: z.string().uuid().nullable().optional(),
@@ -353,11 +385,12 @@ export async function adminRoutes(app: FastifyInstance) {
     const player = await prisma.player.update({
       where: { id },
       data: {
-        name: body.name,
+        name: patchPlayerName(body.name),
         nickname: body.nickname,
         position: body.position,
         photoUrl: body.photoUrl,
         email: body.email === undefined ? undefined : body.email?.toLowerCase() ?? null,
+        phone: patchPlayerPhone(body.phone),
         isActive: body.isActive,
         userId: userId === undefined ? undefined : userId,
       },
@@ -372,6 +405,15 @@ export async function adminRoutes(app: FastifyInstance) {
       details: body,
     });
     return mapPlayerAdmin(player);
+    } catch (error) {
+      if (error instanceof PlayerContactError) {
+        return reply.code(400).send({ error: error.message });
+      }
+      if (isZodError(error)) {
+        return reply.code(400).send({ error: formatZodError(error) });
+      }
+      throw error;
+    }
   });
 
   app.delete("/api/admin/players/:id", async (request) => {

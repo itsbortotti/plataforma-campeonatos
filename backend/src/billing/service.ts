@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { BillingMethod as PrismaBillingMethod } from "@prisma/client";
+import { Prisma, type BillingMethod as PrismaBillingMethod } from "@prisma/client";
 import { prisma } from "../core/prisma.js";
 import { writeAudit } from "../services/audit.js";
 import { readAsaasConfig, type AsaasConfig } from "./asaas-config.js";
@@ -98,6 +98,18 @@ function fineOf(settings: {
 
 function dateKey(value: Date): string {
   return value.toISOString().slice(0, 10);
+}
+
+export async function ensureBillingCustomer(input: {
+  playerId: string;
+  name: string;
+  email: string | null;
+  cpf: string;
+  mobilePhone: string | null;
+  customerId: string | null;
+}) {
+  const config = requireConfig();
+  return ensureCustomer({ ...input, config });
 }
 
 async function ensureCustomer(input: {
@@ -546,17 +558,44 @@ export async function settleManually(
       },
       orderBy: { dueDate: "desc" },
     });
-    if (existing && (existing.status === "received" || existing.status === "confirmed")) {
+    if (
+      existing &&
+      (existing.monthState === "paid" ||
+        existing.status === "received" ||
+        existing.status === "confirmed")
+    ) {
       await awardPaidOnTimeForChargeId(existing.id);
       throw new BillingError(409, "Esta mensalidade já está paga.");
     }
     const dueDay = String(settings.dueDay).padStart(2, "0");
-    const charge = existing
-      ? await prisma.billingCharge.update({
-          where: { id: existing.id },
-          data: manual,
-        })
-      : await prisma.billingCharge.create({
+    const paidPatch = {
+      ...manual,
+      monthState: "paid" as const,
+      waivedAt: null,
+      waiverReason: null,
+    };
+    let charge;
+    if (existing) {
+      const updated = await prisma.billingCharge.updateMany({
+        where: { id: existing.id, version: existing.version },
+        data: { ...paidPatch, version: { increment: 1 } },
+      });
+      if (updated.count !== 1) {
+        const fresh = await prisma.billingCharge.findUnique({ where: { id: existing.id } });
+        if (
+          fresh &&
+          (fresh.monthState === "paid" ||
+            fresh.status === "received" ||
+            fresh.status === "confirmed")
+        ) {
+          throw new BillingError(409, "Esta mensalidade já está paga.");
+        }
+        throw new BillingError(409, "A mensalidade mudou. Atualize a tela e tente de novo.");
+      }
+      charge = await prisma.billingCharge.findUniqueOrThrow({ where: { id: existing.id } });
+    } else {
+      try {
+        charge = await prisma.billingCharge.create({
           data: {
             playerBillingId: billing.id,
             asaasPaymentId: `manual_${randomUUID()}`,
@@ -565,9 +604,17 @@ export async function settleManually(
             valueCents: settings.monthlyAmountCents,
             billingType: input.method === "pix" ? "PIX" : "CASH",
             dueDate: new Date(`${input.month}-${dueDay}T00:00:00.000Z`),
-            ...manual,
+            version: 0,
+            ...paidPatch,
           },
         });
+      } catch (error) {
+        if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== "P2002") {
+          throw error;
+        }
+        throw new BillingError(409, "A mensalidade mudou. Atualize a tela e tente de novo.");
+      }
+    }
     const repo = createPrismaBillingRepository();
     const charges = await repo.listSubscriptionCharges(player.id);
     await repo.setAccountStatus(player.id, deriveAccountStatus(charges, saoPauloDate()));
@@ -708,6 +755,7 @@ export async function getBillingOverview(input: {
       id: true,
       name: true,
       nickname: true,
+      phone: true,
       rosters: {
         where: seasonId ? { seasonId } : { season: { isCurrent: true } },
         take: 1,
@@ -730,6 +778,19 @@ export async function getBillingOverview(input: {
     },
   });
 
+  const orphans = await prisma.billingOrphanPayment.findMany({
+    where: { referenceMonth: input.month, resolvedAt: null },
+    orderBy: { createdAt: "desc" },
+    take: 50,
+    select: {
+      id: true,
+      asaasPaymentId: true,
+      status: true,
+      note: true,
+      player: { select: { name: true } },
+    },
+  });
+
   const summary = {
     paid: 0,
     pending: 0,
@@ -739,6 +800,7 @@ export async function getBillingOverview(input: {
     waived: 0,
     expectedCents: 0,
     receivedCents: 0,
+    pendingCents: 0,
   };
 
   const rows = players.map((player) => {
@@ -767,12 +829,16 @@ export async function getBillingOverview(input: {
     if (subscription) {
       summary.expectedCents += subscription.valueCents;
       if (monthStatus === "paid") summary.receivedCents += subscription.valueCents;
+      if (monthStatus === "pending" || monthStatus === "overdue") {
+        summary.pendingCents += subscription.valueCents;
+      }
     }
 
     return {
       playerId: player.id,
       name: player.name,
       nickname: player.nickname,
+      phone: player.phone,
       teamName: player.rosters[0]?.team?.name ?? null,
       billingType: player.billing?.billingType ?? null,
       accountStatus: (player.billing?.status ?? "none") as AccountStatus,
@@ -831,5 +897,12 @@ export async function getBillingOverview(input: {
     },
     summary,
     players: rows,
+    orphans: orphans.map((item) => ({
+      id: item.id,
+      asaasPaymentId: item.asaasPaymentId,
+      status: item.status,
+      note: item.note,
+      playerName: item.player?.name ?? null,
+    })),
   };
 }

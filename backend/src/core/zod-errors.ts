@@ -2,6 +2,8 @@ import { ZodError, type ZodIssue } from "zod";
 
 const FIELD_LABELS: Record<string, string> = {
   email: "e-mail",
+  phone: "celular",
+  name: "nome",
   password: "senha",
   displayName: "nome",
   role: "perfil",

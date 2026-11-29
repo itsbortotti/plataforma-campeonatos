@@ -19,8 +19,8 @@ export type AuthUser = {
 
 declare module "@fastify/jwt" {
   interface FastifyJWT {
-    payload: { sub: string; email: string; role: UserRole };
-    user: { sub: string; email: string; role: UserRole };
+    payload: { sub: string; email?: string; role?: UserRole; typ?: "player" };
+    user: { sub: string; email?: string; role?: UserRole; typ?: "player" };
   }
 }
 

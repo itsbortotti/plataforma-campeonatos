@@ -7,6 +7,13 @@ import {
 import { prisma } from "../core/prisma.js";
 import { fulfillOpenManualSuspensions } from "../services/manual-suspensions.js";
 import type { AccountStatus, ChargeStatus } from "./domain.js";
+import {
+  monthStateFromRow,
+  parseMonthPaymentReference,
+  reconcileIncomingPayment,
+  type MonthState,
+} from "./month-state.js";
+import { recordOrphanPayment, resolveOrphanPayment } from "./orphans.js";
 import { awardPaidOnTimeForChargeId } from "../community/paid-on-time.js";
 import type {
   BillingRepository,
@@ -58,6 +65,163 @@ function snapshotFrom(row: {
   };
 }
 
+const chargeInclude = { playerBilling: { select: { playerId: true } } } as const;
+
+function statusFor(state: MonthState, incoming: ChargeStatus): BillingChargeStatus {
+  if (state === "paid") return incoming === "confirmed" ? "confirmed" : "received";
+  if (state === "canceled") return "canceled";
+  if (incoming === "overdue") return "overdue";
+  return "pending";
+}
+
+async function freePaymentId(paymentId: string, keepId: string) {
+  const other = await prisma.billingCharge.findUnique({ where: { asaasPaymentId: paymentId } });
+  if (!other || other.id === keepId) return;
+  const keeper = await prisma.billingCharge.findUnique({ where: { id: keepId } });
+  if (
+    keeper &&
+    other.kind === "subscription" &&
+    other.referenceMonth &&
+    other.playerBillingId === keeper.playerBillingId &&
+    other.referenceMonth === keeper.referenceMonth
+  ) {
+    await prisma.billingCharge.delete({ where: { id: other.id } });
+    return;
+  }
+  await prisma.billingCharge.update({
+    where: { id: other.id },
+    data: { asaasPaymentId: `moved:${other.id}` },
+  });
+}
+
+async function upsertSubscriptionMonth(
+  billingId: string,
+  input: ChargeWrite & { referenceMonth: string },
+): Promise<ChargeSnapshot> {
+  const incomingStatus =
+    input.status === "received" || input.status === "confirmed"
+      ? "paid"
+      : input.status === "canceled" || input.status === "refunded"
+        ? "deleted"
+        : "open";
+  const byPayment = await prisma.billingCharge.findUnique({
+    where: { asaasPaymentId: input.asaasPaymentId },
+    include: chargeInclude,
+  });
+  let byMonth = await prisma.billingCharge.findFirst({
+    where: {
+      playerBillingId: billingId,
+      kind: "subscription",
+      referenceMonth: input.referenceMonth,
+    },
+    include: chargeInclude,
+  });
+  if (byMonth && byPayment && byMonth.id !== byPayment.id && incomingStatus !== "paid") {
+    await recordOrphanPayment({
+      asaasPaymentId: input.asaasPaymentId,
+      playerId: input.playerId,
+      referenceMonth: input.referenceMonth,
+      status: input.status,
+    });
+    return snapshotFrom(byMonth);
+  }
+  if (byMonth && byPayment && byMonth.id !== byPayment.id) {
+    await freePaymentId(input.asaasPaymentId, byMonth.id);
+  }
+
+  let row = byMonth ?? byPayment;
+  const decision = reconcileIncomingPayment({
+    local: row ? monthStateFromRow(row) : null,
+    localPaymentId: row?.asaasPaymentId ?? null,
+    incomingPaymentId: input.asaasPaymentId,
+    incomingStatus,
+  });
+  if ("orphanPaymentId" in decision && decision.orphanPaymentId) {
+    await recordOrphanPayment({
+      asaasPaymentId: decision.orphanPaymentId,
+      playerId: input.playerId,
+      referenceMonth: input.referenceMonth,
+      status: input.status,
+    });
+  }
+  if (decision.action === "keep") {
+    if (!row) throw new Error("BILLING_NOT_FOUND");
+    return snapshotFrom(row);
+  }
+
+  const state = decision.state;
+  const valueCents = input.valueCents > 0 ? input.valueCents : (row?.valueCents ?? 0);
+  const data = {
+    kind: "subscription" as const,
+    referenceMonth: input.referenceMonth,
+    valueCents,
+    status: statusFor(state, input.status),
+    monthState: state,
+    billingType: input.billingType,
+    dueDate: parseDateKey(input.dueDate),
+    paidAt: state === "paid" ? (parsePaidAt(input.paidAt) ?? new Date()) : row?.paidAt ?? null,
+    invoiceUrl: state === "paid" || state === "pending" ? input.invoiceUrl : null,
+    bankSlipUrl: input.bankSlipUrl,
+    externalReference: input.externalReference ?? row?.externalReference ?? null,
+    seasonId: input.seasonId ?? row?.seasonId ?? null,
+    ...(state === "paid" ? { waivedAt: null, waiverReason: null, settlementSource: "asaas" } : {}),
+  };
+
+  if (!row) {
+    try {
+      const created = await prisma.billingCharge.create({
+        data: {
+          ...data,
+          playerBillingId: billingId,
+          asaasPaymentId: input.asaasPaymentId,
+          version: 0,
+        },
+        include: chargeInclude,
+      });
+      await resolveOrphanPayment(input.asaasPaymentId);
+      await awardPaidOnTimeForChargeId(created.id);
+      return snapshotFrom(created);
+    } catch (error) {
+      if (!isUniqueError(error)) throw error;
+      byMonth = await prisma.billingCharge.findFirst({
+        where: {
+          playerBillingId: billingId,
+          kind: "subscription",
+          referenceMonth: input.referenceMonth,
+        },
+        include: chargeInclude,
+      });
+      if (!byMonth) throw error;
+      row = byMonth;
+    }
+  }
+
+  if (row.asaasPaymentId !== input.asaasPaymentId) {
+    await freePaymentId(input.asaasPaymentId, row.id);
+  }
+  const updated = await prisma.billingCharge.updateMany({
+    where: { id: row.id, version: row.version },
+    data: {
+      ...data,
+      asaasPaymentId: input.asaasPaymentId,
+      version: { increment: 1 },
+    },
+  });
+  const fresh = await prisma.billingCharge.findUnique({
+    where: { id: row.id },
+    include: chargeInclude,
+  });
+  if (!fresh) throw new Error("MONTH_STATE_CONFLICT");
+  if (updated.count !== 1) {
+    const freshState = monthStateFromRow(fresh);
+    if (freshState !== "paid" && freshState !== state) throw new Error("MONTH_STATE_CONFLICT");
+    return snapshotFrom(fresh);
+  }
+  await resolveOrphanPayment(fresh.asaasPaymentId);
+  await awardPaidOnTimeForChargeId(fresh.id);
+  return snapshotFrom(fresh);
+}
+
 export function createPrismaBillingRepository(): BillingRepository {
   return {
     async recordEvent(id, event, paymentId) {
@@ -107,9 +271,20 @@ export function createPrismaBillingRepository(): BillingRepository {
       });
       if (!billing) throw new Error("BILLING_NOT_FOUND");
 
+      const referenceMonth =
+        parseMonthPaymentReference(input.externalReference)?.month ?? input.referenceMonth;
+      if (input.kind === "subscription" && referenceMonth) {
+        return upsertSubscriptionMonth(billing.id, { ...input, referenceMonth });
+      }
+
       const existing = await prisma.billingCharge.findUnique({
         where: { asaasPaymentId: input.asaasPaymentId },
+        include: { playerBilling: { select: { playerId: true } } },
       });
+      const paidIncoming = input.status === "received" || input.status === "confirmed";
+      if (existing && monthStateFromRow(existing) === "paid" && !paidIncoming) {
+        return snapshotFrom(existing);
+      }
       const valueCents =
         input.valueCents > 0 ? input.valueCents : (existing?.valueCents ?? 0);
       const data = {
@@ -126,7 +301,6 @@ export function createPrismaBillingRepository(): BillingRepository {
         externalReference: input.externalReference ?? existing?.externalReference,
         seasonId: input.seasonId ?? existing?.seasonId ?? null,
       };
-
       const row = existing
         ? await prisma.billingCharge.update({
             where: { id: existing.id },

@@ -315,7 +315,7 @@ export function describeRules(settings: ScoreSettings): RuleLine[] {
       id: "on_time",
       label: KIND_LABEL.on_time,
       pointsLabel: signedPoints(settings.onTimePoints),
-      detail: "Capitão ou admin lança por jogo.",
+      detail: "O admin marca no jogo, no lançamento da rodada.",
     },
     {
       id: "late",
@@ -341,20 +341,21 @@ export function describeRules(settings: ScoreSettings): RuleLine[] {
       id: "referral",
       label: KIND_LABEL.referral,
       pointsLabel: signedPoints(settings.referralPoints),
-      detail: "O admin aprova quando o jogador indicado entra em campo.",
+      detail:
+        "O admin marca no jogo. A indicação pelo formulário ainda precisa de aprovação e do indicado entrar em campo.",
     },
     {
       id: "help",
       label: KIND_LABEL.help,
       pointsLabel: help || signedPoints(settings.helpLowPoints),
-      detail: `Bola, colete, montar o jogo ou apitar. Teto de ${settings.helpCapPerMatch} ponto(s) por jogo e por pessoa. Capitão ou admin lança.`,
+      detail: `Organização do jogo: bola, colete, montar ou apitar. O admin marca na rodada. Teto de ${settings.helpCapPerMatch} ponto(s) por jogo e por pessoa.`,
     },
     {
       id: "presence",
       label: KIND_LABEL.presence,
       pointsLabel: signedPoints(settings.presencePoints),
       detail:
-        "Confirmou e apareceu. Lançamento manual: o sistema não tem confirmação de presença.",
+        "O admin marca na rodada. O sistema não confirma presença sozinho.",
     },
     {
       id: "no_show",
@@ -367,7 +368,7 @@ export function describeRules(settings: ScoreSettings): RuleLine[] {
       id: "council_bonus",
       label: KIND_LABEL.council_bonus,
       pointsLabel: signedPoints(settings.councilBonusPoints),
-      detail: "Lançamento manual do admin.",
+      detail: "O admin marca no jogo, no lançamento da rodada.",
     },
   ];
 }

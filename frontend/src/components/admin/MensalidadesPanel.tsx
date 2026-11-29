@@ -60,11 +60,13 @@ export type BillingOverview = {
     waived: number;
     expectedCents: number;
     receivedCents: number;
+    pendingCents?: number;
   };
   players: Array<{
     playerId: string;
     name: string;
     nickname: string;
+    phone?: string | null;
     teamName: string | null;
     billingType: BillingMethod | null;
     accountStatus: string;
@@ -96,6 +98,13 @@ export type BillingOverview = {
       manualMethod?: string | null;
       waived: boolean;
     };
+  }>;
+  orphans?: Array<{
+    id: string;
+    asaasPaymentId: string;
+    status: string | null;
+    note: string;
+    playerName: string | null;
   }>;
 };
 

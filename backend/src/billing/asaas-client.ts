@@ -124,7 +124,50 @@ export function createAsaasClient(
     createPayment(body: Record<string, unknown>) {
       return request<AsaasPayment>("POST", "/payments", body);
     },
+    listPayments(query: { externalReference?: string; limit?: number }) {
+      const params = new URLSearchParams();
+      if (query.externalReference) params.set("externalReference", query.externalReference);
+      if (query.limit) params.set("limit", String(query.limit));
+      return request<AsaasList<AsaasPayment>>("GET", `/payments?${params.toString()}`);
+    },
+    getPayment(id: string) {
+      return request<AsaasPayment>("GET", `/payments/${encodeURIComponent(id)}`);
+    },
+    deletePayment(id: string) {
+      return request<{ deleted?: boolean; id?: string }>(
+        "DELETE",
+        `/payments/${encodeURIComponent(id)}`,
+      );
+    },
+    tokenizeCreditCard(body: Record<string, unknown>) {
+      return request<AsaasTokenizedCard>("POST", "/creditCard/tokenize", body);
+    },
+    getPixQrCode(paymentId: string) {
+      return request<AsaasPixQrCode>(
+        "GET",
+        `/payments/${encodeURIComponent(paymentId)}/pixQrCode`,
+      );
+    },
+    payWithCreditCard(paymentId: string, body: Record<string, unknown>) {
+      return request<AsaasPayment>(
+        "POST",
+        `/payments/${encodeURIComponent(paymentId)}/payWithCreditCard`,
+        body,
+      );
+    },
   };
 }
+
+export type AsaasTokenizedCard = {
+  creditCardToken?: string | null;
+  creditCardNumber?: string | null;
+  creditCardBrand?: string | null;
+};
+
+export type AsaasPixQrCode = {
+  encodedImage?: string | null;
+  payload?: string | null;
+  expirationDate?: string | null;
+};
 
 export type AsaasClient = ReturnType<typeof createAsaasClient>;

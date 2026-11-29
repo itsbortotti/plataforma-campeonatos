@@ -1,5 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import type { AsaasConfig } from "./asaas-config.js";
+import { parseMonthPaymentReference } from "./month-state.js";
 
 export type BillingMethod = "CREDIT_CARD" | "PIX" | "BOLETO";
 export type ChargeKind = "subscription" | "suspension_fine";
@@ -152,19 +153,36 @@ function roundMoney(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
+export function asaasMobilePhone(value: string | null | undefined): string | undefined {
+  const digits = value ? onlyDigits(value) : "";
+  const national =
+    digits.startsWith("55") && digits.length >= 12 ? digits.slice(2) : digits;
+  if (national.length < 10 || national.length > 11) return undefined;
+  return national;
+}
+
+export function isStorePaymentReference(value: string | null | undefined): boolean {
+  return Boolean(value && /^store:[0-9a-f-]{36}$/i.test(value));
+}
+
+export function storePaymentReference(orderId: string): string {
+  return `store:${orderId}`;
+}
+
 export function buildCustomerPayload(input: {
   name: string;
-  cpf: string;
+  cpf?: string | null;
   email?: string | null;
   mobilePhone?: string | null;
   playerId: string;
 }) {
-  const phone = input.mobilePhone ? onlyDigits(input.mobilePhone) : "";
+  const cpf = input.cpf ? onlyDigits(input.cpf) : "";
+  const phone = asaasMobilePhone(input.mobilePhone);
   return {
     name: input.name.slice(0, 100),
-    cpfCnpj: onlyDigits(input.cpf),
+    ...(cpf.length === 11 ? { cpfCnpj: cpf } : {}),
     email: input.email || undefined,
-    mobilePhone: phone.length >= 10 ? phone : undefined,
+    mobilePhone: phone,
     externalReference: input.playerId,
     notificationDisabled: false,
     observations: "Jogador SFL",
@@ -232,6 +250,8 @@ export function playerIdFromExternalReference(
   value: string | null | undefined,
 ): string | null {
   if (!value) return null;
+  const month = parseMonthPaymentReference(value);
+  if (month) return month.playerId;
   if (UUID_RE.test(value)) return value;
   return null;
 }
@@ -303,8 +323,9 @@ export function monthStatusOf(
   charge: { status: ChargeStatus; dueDate: string; waived?: boolean } | null,
   today: string,
 ): MonthStatus {
-  if (!charge || charge.status === "canceled") return "none";
+  if (!charge) return "none";
   if (charge.waived) return "waived";
+  if (charge.status === "canceled") return "none";
   if (charge.status === "received" || charge.status === "confirmed") return "paid";
   if (charge.status === "refunded") return "refunded";
   if (charge.status === "overdue" || charge.dueDate < today) return "overdue";

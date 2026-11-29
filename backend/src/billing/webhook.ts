@@ -5,6 +5,7 @@ import {
   chargeWriteFromPayment,
   deriveAccountStatus,
   parseSuspensionReference,
+  isStorePaymentReference,
   playerIdFromExternalReference,
   saoPauloDate,
   webhookTokenMatches,
@@ -181,6 +182,7 @@ async function resolvePlayer(
   repo: BillingRepository,
   payment: AsaasPaymentLike,
 ): Promise<{ playerId: string; kind: "subscription" | "suspension_fine"; seasonId: string | null } | null> {
+  if (isStorePaymentReference(payment.externalReference)) return null;
   const fine = parseSuspensionReference(payment.externalReference);
   if (fine) {
     const playerId = await repo.findPlayerById(fine.playerId);
