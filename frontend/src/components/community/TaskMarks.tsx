@@ -181,12 +181,23 @@ export function TaskMarks({
     try {
       const savedContext = await apiPost<Context>(`${base}/tasks`, {
         marks: context.players.flatMap((player) =>
-          tasks.map((task) => ({
-            playerId: player.playerId,
-            taskId: task.id,
-            active: cell(player.playerId, task.id).active,
-            note: cell(player.playerId, task.id).note.trim() || null,
-          })),
+          tasks.flatMap((task) => {
+            const draft = cell(player.playerId, task.id);
+            const saved = player.taskMarks.find((mark) => mark.taskId === task.id);
+            const note = draft.note.trim();
+            const savedNote = saved?.note?.trim() ?? "";
+            const changed = draft.active !== Boolean(saved) || (draft.active && note !== savedNote);
+            if (task.scope === "month" && !changed) return [];
+            return [
+              {
+                playerId: player.playerId,
+                taskId: task.id,
+                active: draft.active,
+                note: note || null,
+                ...(task.scope === "month" ? { explicit: true } : {}),
+              },
+            ];
+          }),
         ),
       });
       setContext(savedContext);

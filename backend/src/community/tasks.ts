@@ -118,6 +118,11 @@ export type TaskToggle = {
   taskId: string;
   active: boolean;
   note?: string | null;
+  /**
+   * Tarefa de mês: sem isto, active false não apaga a marca.
+   * O cliente só envia quando a pessoa mudou o estado que a tela carregou.
+   */
+  explicit?: boolean;
 };
 
 export type PreparedTaskMark = {
@@ -205,6 +210,7 @@ const toggleSchema = z
     taskId: z.string().uuid(),
     active: z.boolean(),
     note: z.string().max(160).nullable().optional(),
+    explicit: z.boolean().optional(),
   })
   .strict();
 
@@ -409,6 +415,7 @@ export function prepareMatchTaskMarks(input: {
         message: `${task.name} está inativa. Ative na configuração para marcar de novo.`,
       };
     }
+    if (task.scope === "month" && !mark.active && !mark.explicit) continue;
     const note = cleanNote(mark.note, task.requiresNote, mark.active);
     if (typeof note === "object" && note) {
       return { ok: false, status: 400, message: note.error };

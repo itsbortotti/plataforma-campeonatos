@@ -351,6 +351,32 @@ describe("patrocinador fora do jogo e catálogo", () => {
     expect(ball.marks[0]?.referenceKey).not.toBe(ballAgain.marks[0]?.referenceKey);
   });
 
+  it("não apaga o patrocinador do mês quando o jogo só reenvia a célula desligada", () => {
+    const sponsor = task("sponsor");
+    const shared = {
+      catalog: catalog(),
+      allowedPlayerIds: new Set([HOME_PLAYER]),
+      actor: { role: "admin" as const },
+      playerTeamIds: new Map([[HOME_PLAYER, HOME]]),
+      matchTeamIds: { homeTeamId: HOME, awayTeamId: AWAY },
+      matchId: MATCH,
+      monthKey: "2026-11",
+    };
+    const stale = prepareMatchTaskMarks({
+      ...shared,
+      marks: [{ playerId: HOME_PLAYER, taskId: sponsor.id, active: false }],
+    });
+    const turnedOff = prepareMatchTaskMarks({
+      ...shared,
+      marks: [{ playerId: HOME_PLAYER, taskId: sponsor.id, active: false, explicit: true }],
+    });
+    expect(stale.ok && turnedOff.ok).toBe(true);
+    if (!stale.ok || !turnedOff.ok) return;
+    expect(stale.marks).toEqual([]);
+    expect(turnedOff.marks[0]?.active).toBe(false);
+    expect(turnedOff.marks[0]?.referenceKey).toBe(`task:sponsor:month:2026-11:${HOME_PLAYER}`);
+  });
+
   it("a configuração edita nome, pontos, ativo e ordem", () => {
     const rows = catalog();
     const saved = normalizeCatalogPatch(
