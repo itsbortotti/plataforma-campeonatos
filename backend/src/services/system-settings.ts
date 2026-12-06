@@ -23,18 +23,6 @@ export type SystemSettingsDto = {
   sponsors: SponsorDto[];
 };
 
-function withDefaultSponsors(sponsors: SponsorDto[]): SponsorDto[] {
-  const byId = new Map(sponsors.map((s) => [s.id, s]));
-  const merged = [...sponsors];
-  for (const def of DEFAULT_SPONSORS) {
-    if (!byId.has(def.id)) {
-      merged.push(def);
-      byId.set(def.id, def);
-    }
-  }
-  return merged;
-}
-
 const DEFAULTS: SystemSettingsDto = {
   siteName: "SFL",
   tagline: "Plataforma de campeonatos",
@@ -85,23 +73,14 @@ export async function getSystemSettings(): Promise<SystemSettingsDto> {
   }
 
   const mapped = mapRow(existing);
-  // Sem lista salva → grava os padrão (já usados na home).
+  // Sem lista salva → grava os padrão. Lista já salva fica como o admin deixou:
+  // apagar um patrocinador (inclusive um que já foi padrão) não volta na leitura.
   if (mapped.sponsors.length === 0) {
     const seeded = await prisma.systemSettings.update({
       where: { id: "default" },
       data: { sponsorsJson: DEFAULT_SPONSORS },
     });
     return mapRow(seeded);
-  }
-
-  // Inclui patrocinadores padrão novos (ex.: Altivon) sem apagar os já salvos.
-  const merged = withDefaultSponsors(mapped.sponsors);
-  if (merged.length !== mapped.sponsors.length) {
-    const saved = await prisma.systemSettings.update({
-      where: { id: "default" },
-      data: { sponsorsJson: merged },
-    });
-    return mapRow(saved);
   }
 
   return mapped;

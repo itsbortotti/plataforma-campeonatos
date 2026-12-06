@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  DEFAULT_SPONSORS,
   parseSponsors,
   sanitizeSponsorImage,
   sanitizeSponsorLink,
@@ -22,8 +23,8 @@ describe("logos de patrocinadores", () => {
   });
 
   it("aceita caminho local ou http(s) na imagem e recusa o resto", () => {
-    expect(sanitizeSponsorImage("/patrocinadores/wsbc.png")).toBe(
-      "/patrocinadores/wsbc.png",
+    expect(sanitizeSponsorImage("/patrocinadores/pelo-nobre.jpeg")).toBe(
+      "/patrocinadores/pelo-nobre.jpeg",
     );
     expect(sanitizeSponsorImage("https://cdn.exemplo.com/logo.png")).toBe(
       "https://cdn.exemplo.com/logo.png",
@@ -33,11 +34,23 @@ describe("logos de patrocinadores", () => {
     expect(sanitizeSponsorImage("data:image/svg+xml,xxx")).toBeNull();
   });
 
-  it("usa fundo claro por padrão e escuro na Altivon e no WSBC quando o campo falta", () => {
+  it("não traz o WSBC e coloca Pelo Nobre logo depois do Docinho", () => {
+    const ids = DEFAULT_SPONSORS.map((sponsor) => sponsor.id);
+    expect(ids).not.toContain("wsbc");
+    expect(ids.slice(0, 3)).toEqual(["docinho", "pelo-nobre", "l3ms"]);
+    expect(DEFAULT_SPONSORS[1]).toMatchObject({
+      name: "Pelo Nobre Pet Spa",
+      imageUrl: "/patrocinadores/pelo-nobre.jpeg",
+      cardBackground: "dark",
+    });
+  });
+
+  it("usa fundo claro por padrão e escuro na Altivon e no Pelo Nobre quando o campo falta", () => {
     expect(sponsorCardBackground("altivon", undefined)).toBe("dark");
     expect(sponsorCardBackground("altivon", "light")).toBe("light");
-    expect(sponsorCardBackground("wsbc", undefined)).toBe("dark");
-    expect(sponsorCardBackground("wsbc", "light")).toBe("light");
+    expect(sponsorCardBackground("pelo-nobre", undefined)).toBe("dark");
+    expect(sponsorCardBackground("pelo-nobre", "light")).toBe("light");
+    expect(sponsorCardBackground("wsbc", undefined)).toBe("light");
     expect(sponsorCardBackground("novo", "dark")).toBe("dark");
     expect(sponsorCardBackground("novo", "azul")).toBe("light");
   });
@@ -45,15 +58,15 @@ describe("logos de patrocinadores", () => {
   it("normaliza a lista salva sem apagar a escolha explícita de fundo", () => {
     const parsed = parseSponsors([
       {
-        id: "wsbc",
-        name: "WSBC",
-        imageUrl: "/patrocinadores/wsbc.png",
+        id: "pelo-nobre",
+        name: "Pelo Nobre Pet Spa",
+        imageUrl: "/patrocinadores/pelo-nobre.jpeg",
         linkUrl: null,
       },
       {
-        id: "wsbc-claro",
-        name: "WSBC claro",
-        imageUrl: "/patrocinadores/wsbc.png",
+        id: "pelo-nobre-claro",
+        name: "Pelo Nobre claro",
+        imageUrl: "/patrocinadores/pelo-nobre.jpeg",
         linkUrl: "javascript:alert(1)",
         cardBackground: "light",
       },
@@ -66,12 +79,12 @@ describe("logos de patrocinadores", () => {
     ]);
 
     expect(parsed[0]).toMatchObject({
-      id: "wsbc",
+      id: "pelo-nobre",
       cardBackground: "dark",
       linkUrl: null,
     });
     expect(parsed[1]).toMatchObject({
-      id: "wsbc-claro",
+      id: "pelo-nobre-claro",
       cardBackground: "light",
       linkUrl: null,
     });
