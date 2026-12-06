@@ -1,0 +1,16 @@
+node_modules
+**/node_modules
+frontend/.next
+frontend/out
+backend/dist
+**/*.tsbuildinfo
+uploads
+data
+backend/data
+**/*.mp4
+**/*.jpeg
+**/*.jpg
+**/*.png
+**/*.webp
+**/*.gif
+**/package-lock.json
