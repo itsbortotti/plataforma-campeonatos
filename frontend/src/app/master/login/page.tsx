@@ -1,12 +1,26 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { LoginScreenShell } from "@/components/auth/LoginScreenShell";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { API_URL } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import Link from "next/link";
+
+function SessionExpiredNotice() {
+  const params = useSearchParams();
+  if (params.get("erro") !== "sessao") return null;
+  return (
+    <div
+      className="rounded-xl border border-red-300/80 bg-red-50 px-3.5 py-2.5 text-sm text-red-800 dark:border-red-800/60 dark:bg-red-950/40 dark:text-red-200"
+      role="alert"
+    >
+      Sua sessão expirou. Entre de novo para abrir a súmula.
+    </div>
+  );
+}
 
 export default function MasterLoginPage() {
   const [email, setEmail] = useState("");
@@ -91,6 +105,9 @@ export default function MasterLoginPage() {
           className="flex flex-col gap-4"
           noValidate
         >
+          <Suspense fallback={null}>
+            <SessionExpiredNotice />
+          </Suspense>
           {error ? (
             <div
               className="rounded-xl border border-red-300/80 bg-red-50 px-3.5 py-2.5 text-sm text-red-800 dark:border-red-800/60 dark:bg-red-950/40 dark:text-red-200"
