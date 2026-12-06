@@ -1,0 +1,6 @@
+---
+description: Read AGENTS.md before searching this repo
+alwaysApply: true
+---
+
+Read `AGENTS.md` at the repo root before searching. Do not scan the whole tree. Change only the task, and run only the check that file names for the files you touched.
