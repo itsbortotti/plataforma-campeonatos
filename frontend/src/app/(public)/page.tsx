@@ -26,11 +26,43 @@ import { HomeHeroLiveCarousel } from "@/components/home/HomeHeroLiveCarousel";
 import { HomeSpotlight } from "@/components/home/HomeSpotlight";
 import { SponsorsStrip } from "@/components/sponsors/SponsorsStrip";
 import { SiteNoticeBanner } from "@/components/SiteNoticeBanner";
-import { getCurrentSeason, getMatches, getNextMatch, getStandings } from "@/lib/queries";
+import { getCurrentSeason, getMatches, getNextMatch, getSeasons, getStandings } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 import { pageMetadata } from "@/lib/seo";
 import { MatchArt, matchArtSrc } from "@/components/match/MatchArt";
 import { extractYoutubeVideoId } from "@/lib/youtube";
+
+/** Artes dos vídeos em destaque, em qualquer temporada — não só a atual. */
+async function thumbsForFeaturedVideos(currentSeasonId: string | null) {
+  const wanted = new Set(FEATURED_VIDEOS.map((video) => video.id));
+  const thumbs = new Map<string, string>();
+
+  const absorb = (matches: Awaited<ReturnType<typeof getMatches>>) => {
+    for (const match of matches) {
+      if (thumbs.size >= wanted.size) return;
+      const art = matchArtSrc(match.thumbnailUrl);
+      const videoId = match.youtubeUrl
+        ? extractYoutubeVideoId(match.youtubeUrl)
+        : null;
+      if (art && videoId && wanted.has(videoId) && !thumbs.has(videoId)) {
+        thumbs.set(videoId, art);
+      }
+    }
+  };
+
+  if (currentSeasonId) {
+    absorb(await getMatches(null, currentSeasonId).catch(() => []));
+  }
+  if (thumbs.size >= wanted.size) return thumbs;
+
+  const seasons = await getSeasons().catch(() => []);
+  for (const other of seasons) {
+    if (thumbs.size >= wanted.size) break;
+    if (other.id === currentSeasonId) continue;
+    absorb(await getMatches(null, other.id).catch(() => []));
+  }
+  return thumbs;
+}
 
 export async function generateMetadata() {
   let title = "SFL — Plataforma de campeonatos";
@@ -73,13 +105,7 @@ export default async function HomePage() {
 
   const featured = FEATURED_VIDEOS[0];
   const moreVideos = FEATURED_VIDEOS.slice(1);
-  const seasonMatches = season ? await getMatches(null, season.id).catch(() => []) : [];
-  const thumbByVideo = new Map<string, string>();
-  for (const match of seasonMatches) {
-    const art = matchArtSrc(match.thumbnailUrl);
-    const videoId = match.youtubeUrl ? extractYoutubeVideoId(match.youtubeUrl) : null;
-    if (art && videoId) thumbByVideo.set(videoId, art);
-  }
+  const thumbByVideo = await thumbsForFeaturedVideos(season?.id ?? null);
   const hasBoard = liveMatches.length > 0;
 
   return (
@@ -295,56 +321,66 @@ export default async function HomePage() {
           </p>
         ) : (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {recent.map((m) => (
-              <Link
-                key={m.id}
-                href={`/partida/${m.id}`}
-                className="group relative overflow-hidden rounded-2xl min-h-[188px] bg-brand-bar text-white shadow-md"
-              >
-                {matchArtSrc(m.thumbnailUrl) ? (
-                  <MatchArt
-                    src={matchArtSrc(m.thumbnailUrl)!}
-                    alt=""
-                    sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
-                    className="object-cover transition duration-500 group-hover:scale-105"
+            {recent.map((m) => {
+              const art = matchArtSrc(m.thumbnailUrl);
+              return (
+                <Link
+                  key={m.id}
+                  href={`/partida/${m.id}`}
+                  className="group relative overflow-hidden rounded-2xl min-h-[188px] bg-brand-bar text-white shadow-md"
+                >
+                  {art ? (
+                    <MatchArt
+                      src={art}
+                      alt=""
+                      sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                      className="object-cover transition duration-500 group-hover:scale-105"
+                    />
+                  ) : (
+                    <Image
+                      src="/images/banner.png"
+                      alt=""
+                      fill
+                      sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                      className="object-cover opacity-40 transition duration-500 group-hover:scale-105"
+                    />
+                  )}
+                  <div
+                    className={cn(
+                      "absolute inset-0 bg-gradient-to-t from-black/90",
+                      art
+                        ? "via-black/55 to-black/75"
+                        : "via-black/45 to-black/15",
+                    )}
                   />
-                ) : (
-                  <Image
-                    src="/images/banner.png"
-                    alt=""
-                    fill
-                    sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
-                    className="object-cover opacity-40 transition duration-500 group-hover:scale-105"
-                  />
-                )}
-                <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/45 to-black/15" />
-                <div className="relative z-10 flex h-full min-h-[188px] flex-col justify-between p-4">
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="text-[11px] font-medium text-white/75">
-                      {formatDate(m.date)}
-                    </span>
-                    {m.competition ? (
-                      <Badge className="bg-cta text-cta-foreground border-0 text-[9px] font-bold uppercase max-w-[55%] truncate">
-                        {m.competition.name}
-                      </Badge>
-                    ) : null}
+                  <div className="relative z-10 flex h-full min-h-[188px] flex-col justify-between p-4">
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="text-[11px] font-medium text-white/75">
+                        {formatDate(m.date)}
+                      </span>
+                      {m.competition ? (
+                        <Badge className="bg-cta text-cta-foreground border-0 text-[9px] font-bold uppercase max-w-[55%] truncate">
+                          {m.competition.name}
+                        </Badge>
+                      ) : null}
+                    </div>
+                    <div>
+                      <p className="font-display text-2xl sm:text-3xl leading-none tracking-wide">
+                        {m.homeTeam.shortName}{" "}
+                        <span className="text-cta">
+                          {m.homeScore ?? 0}x{m.awayScore ?? 0}
+                        </span>{" "}
+                        {m.awayTeam.shortName}
+                      </p>
+                      <p className="mt-1.5 text-[11px] text-white/60 uppercase tracking-wide">
+                        Rodada {m.round}
+                        {m.seasonName ? ` · ${m.seasonName}` : ""}
+                      </p>
+                    </div>
                   </div>
-                  <div>
-                    <p className="font-display text-2xl sm:text-3xl leading-none tracking-wide">
-                      {m.homeTeam.shortName}{" "}
-                      <span className="text-cta">
-                        {m.homeScore ?? 0}x{m.awayScore ?? 0}
-                      </span>{" "}
-                      {m.awayTeam.shortName}
-                    </p>
-                    <p className="mt-1.5 text-[11px] text-white/60 uppercase tracking-wide">
-                      Rodada {m.round}
-                      {m.seasonName ? ` · ${m.seasonName}` : ""}
-                    </p>
-                  </div>
-                </div>
-              </Link>
-            ))}
+                </Link>
+              );
+            })}
           </div>
         )}
       </section>
