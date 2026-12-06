@@ -169,6 +169,20 @@ export async function storageRoutes(app: FastifyInstance) {
     }
   });
 
+  app.post("/api/storage/match-thumbnail", async (request, reply) => {
+    const admin = await requireAdmin(request, reply);
+    if (!admin) return;
+    if (!(await enforceAdminCapability(admin, request, reply))) return;
+    const file = await request.file();
+    if (!file) return reply.code(400).send({ error: "Arquivo ausente" });
+
+    try {
+      return await saveSystemImage(file, ["system", "matches"], "match");
+    } catch (err) {
+      return sendUploadError(reply, err);
+    }
+  });
+
   app.post("/api/storage/sponsor-logo", async (request, reply) => {
     const admin = await requireAdmin(request, reply);
     if (!admin) return;

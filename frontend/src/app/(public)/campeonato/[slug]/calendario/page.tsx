@@ -14,6 +14,7 @@ import { formatMatchWhen } from "@/lib/format-date";
 import { cn } from "@/lib/utils";
 import { pageMetadata } from "@/lib/seo";
 import { CompetitionMenu } from "@/components/CompetitionMenu";
+import { MatchArt, matchArtSrc } from "@/components/match/MatchArt";
 
 export async function generateMetadata({
   params,
@@ -138,6 +139,7 @@ export default async function CompetitionCalendarioPage({
           const isFinished = match.status === "finished";
           const isLive = match.status === "live" || match.status === "halftime";
           const showScore = isFinished || isLive;
+          const art = matchArtSrc(match.thumbnailUrl);
 
           return (
             <Link
@@ -170,6 +172,16 @@ export default async function CompetitionCalendarioPage({
                     </div>
                   </div>
                   <div className="flex items-center gap-2 sm:gap-4">
+                    {art ? (
+                      <span className="relative h-12 w-16 shrink-0 overflow-hidden rounded-lg bg-muted sm:h-14 sm:w-24">
+                        <MatchArt
+                          src={art}
+                          alt=""
+                          sizes="96px"
+                          className="object-cover"
+                        />
+                      </span>
+                    ) : null}
                     <div className="hidden w-[7.5rem] shrink-0 sm:block">
                       <p className="text-xs font-black text-muted-foreground">
                         Rodada {match.round}

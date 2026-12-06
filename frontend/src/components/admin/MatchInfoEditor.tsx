@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
@@ -8,6 +8,8 @@ import { CalendarIcon, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { API_URL } from "@/lib/api";
+import { MatchArt, matchArtSrc } from "@/components/match/MatchArt";
 import {
   Popover,
   PopoverContent,
@@ -38,6 +40,9 @@ export function MatchInfoEditor({ match }: Props) {
   );
   const [venue, setVenue] = useState(match.venue);
   const [youtubeUrl, setYoutubeUrl] = useState(match.youtubeUrl ?? "");
+  const [thumbnailUrl, setThumbnailUrl] = useState(match.thumbnailUrl ?? "");
+  const [uploading, setUploading] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
   const [isPending, startTransition] = useTransition();
 
   const savedTime = kickoffTimeValue(match.date, match.hasKickoffTime);
@@ -48,6 +53,50 @@ export function MatchInfoEditor({ match }: Props) {
     kickoffTime !== savedTime ||
     venue !== match.venue ||
     (youtubeUrl || null) !== (match.youtubeUrl || null);
+
+  async function saveThumbnail(next: string | null) {
+    setUploading(true);
+    try {
+      const result = await updateMatchInfo({
+        matchId: match.id,
+        thumbnailUrl: next,
+      });
+      if (!result.success) throw new Error(result.error ?? "Erro ao salvar");
+      setThumbnailUrl(next ?? "");
+      toast.success(next ? "Miniatura salva." : "Miniatura removida.");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Erro ao salvar a miniatura");
+    } finally {
+      setUploading(false);
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  }
+
+  async function uploadThumbnail(file: File) {
+    setUploading(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch(`${API_URL}/api/storage/match-thumbnail`, {
+        method: "POST",
+        body: fd,
+        credentials: "include",
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        url?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.url) {
+        throw new Error(data.error ?? "Falha no upload");
+      }
+      setUploading(false);
+      await saveThumbnail(data.url);
+    } catch (e) {
+      setUploading(false);
+      if (fileRef.current) fileRef.current.value = "";
+      toast.error(e instanceof Error ? e.message : "Falha no upload");
+    }
+  }
 
   function handleSave() {
     if (!date) {
@@ -143,6 +192,45 @@ export function MatchInfoEditor({ match }: Props) {
           value={youtubeUrl}
           onChange={(e) => setYoutubeUrl(e.target.value)}
         />
+      </div>
+      <div className="space-y-2">
+        <Label className="text-xs">Miniatura (opcional)</Label>
+        <div className="flex flex-wrap items-center gap-3">
+          {matchArtSrc(thumbnailUrl) ? (
+            <span className="relative block h-16 w-28 overflow-hidden rounded-lg bg-muted">
+              <MatchArt
+                src={matchArtSrc(thumbnailUrl)!}
+                alt=""
+                sizes="112px"
+                className="object-cover"
+              />
+            </span>
+          ) : (
+            <span className="text-xs text-muted-foreground">Sem imagem.</span>
+          )}
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            className="text-xs"
+            disabled={uploading}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) void uploadThumbnail(file);
+            }}
+          />
+          {thumbnailUrl ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={uploading}
+              onClick={() => void saveThumbnail(null)}
+            >
+              Remover
+            </Button>
+          ) : null}
+        </div>
       </div>
       {hasChanges ? (
         <div className="flex justify-end">

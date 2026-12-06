@@ -26,9 +26,11 @@ import { HomeHeroLiveCarousel } from "@/components/home/HomeHeroLiveCarousel";
 import { HomeSpotlight } from "@/components/home/HomeSpotlight";
 import { SponsorsStrip } from "@/components/sponsors/SponsorsStrip";
 import { SiteNoticeBanner } from "@/components/SiteNoticeBanner";
-import { getCurrentSeason, getNextMatch, getStandings } from "@/lib/queries";
+import { getCurrentSeason, getMatches, getNextMatch, getStandings } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 import { pageMetadata } from "@/lib/seo";
+import { MatchArt, matchArtSrc } from "@/components/match/MatchArt";
+import { extractYoutubeVideoId } from "@/lib/youtube";
 
 export async function generateMetadata() {
   let title = "SFL — Plataforma de campeonatos";
@@ -71,6 +73,13 @@ export default async function HomePage() {
 
   const featured = FEATURED_VIDEOS[0];
   const moreVideos = FEATURED_VIDEOS.slice(1);
+  const seasonMatches = season ? await getMatches(null, season.id).catch(() => []) : [];
+  const thumbByVideo = new Map<string, string>();
+  for (const match of seasonMatches) {
+    const art = matchArtSrc(match.thumbnailUrl);
+    const videoId = match.youtubeUrl ? extractYoutubeVideoId(match.youtubeUrl) : null;
+    if (art && videoId) thumbByVideo.set(videoId, art);
+  }
   const hasBoard = liveMatches.length > 0;
 
   return (
@@ -191,13 +200,22 @@ export default async function HomePage() {
                   className="group flex gap-3 rounded-xl bg-card ring-1 ring-border/60 p-2.5 hover:ring-cta/40 transition"
                 >
                   <span className="relative h-20 w-[7.5rem] shrink-0 overflow-hidden rounded-lg bg-muted">
-                    <Image
-                      src={youtubeThumb(v.id)}
-                      alt=""
-                      fill
-                      sizes="120px"
-                      className="object-cover transition duration-500 group-hover:scale-105"
-                    />
+                    {thumbByVideo.get(v.id) ? (
+                      <MatchArt
+                        src={thumbByVideo.get(v.id)!}
+                        alt=""
+                        sizes="120px"
+                        className="object-cover transition duration-500 group-hover:scale-105"
+                      />
+                    ) : (
+                      <Image
+                        src={youtubeThumb(v.id)}
+                        alt=""
+                        fill
+                        sizes="120px"
+                        className="object-cover transition duration-500 group-hover:scale-105"
+                      />
+                    )}
                     <span className="absolute inset-0 flex items-center justify-center bg-black/25 group-hover:bg-black/40 transition">
                       <Play className="h-6 w-6 text-white fill-white" />
                     </span>
@@ -283,13 +301,22 @@ export default async function HomePage() {
                 href={`/partida/${m.id}`}
                 className="group relative overflow-hidden rounded-2xl min-h-[188px] bg-brand-bar text-white shadow-md"
               >
-                <Image
-                  src="/images/banner.png"
-                  alt=""
-                  fill
-                  sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
-                  className="object-cover opacity-40 transition duration-500 group-hover:scale-105"
-                />
+                {matchArtSrc(m.thumbnailUrl) ? (
+                  <MatchArt
+                    src={matchArtSrc(m.thumbnailUrl)!}
+                    alt=""
+                    sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                    className="object-cover transition duration-500 group-hover:scale-105"
+                  />
+                ) : (
+                  <Image
+                    src="/images/banner.png"
+                    alt=""
+                    fill
+                    sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                    className="object-cover opacity-40 transition duration-500 group-hover:scale-105"
+                  />
+                )}
                 <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/45 to-black/15" />
                 <div className="relative z-10 flex h-full min-h-[188px] flex-col justify-between p-4">
                   <div className="flex items-start justify-between gap-2">

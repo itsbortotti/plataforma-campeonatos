@@ -17,6 +17,7 @@ import { PublicMatchBoard } from "@/components/match/PublicMatchBoard";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { pageMetadata } from "@/lib/seo";
+import { MatchArt, matchArtSrc } from "@/components/match/MatchArt";
 import { formatMatchWhen } from "@/lib/format-date";
 
 export async function generateMetadata({
@@ -122,6 +123,16 @@ export default async function PartidaPage({
       </div>
 
       <div className="mx-auto max-w-6xl px-4 sm:px-5 py-6 sm:py-8 space-y-6">
+        {matchArtSrc(match.thumbnailUrl) ? (
+          <div className="relative aspect-video overflow-hidden rounded-2xl bg-black">
+            <MatchArt
+              src={matchArtSrc(match.thumbnailUrl)!}
+              alt={`${match.homeTeam.name} x ${match.awayTeam.name}`}
+              sizes="(max-width: 1152px) 100vw, 1152px"
+              className="object-cover"
+            />
+          </div>
+        ) : null}
         <PublicMatchBoard
           match={match}
           homeLineup={homeLineup}

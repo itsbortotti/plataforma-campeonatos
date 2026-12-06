@@ -725,6 +725,7 @@ export async function adminRoutes(app: FastifyInstance) {
         awardedToTeamId: z.string().uuid().nullable().optional(),
         venue: z.string().optional(),
         youtubeUrl: z.string().nullable().optional(),
+        thumbnailUrl: z.string().max(500).nullable().optional(),
         homeFormation: z.string().nullable().optional(),
         awayFormation: z.string().nullable().optional(),
         firstHalfDuration: z.number().int().nullable().optional(),
@@ -757,9 +758,12 @@ export async function adminRoutes(app: FastifyInstance) {
       });
     }
 
-    const { kickoffTime: _ignoredKickoff, ...rest } = body;
+    const { kickoffTime: _ignoredKickoff, thumbnailUrl, ...rest } = body;
     void _ignoredKickoff;
     let patch: Prisma.MatchUpdateInput = { ...rest };
+    if (thumbnailUrl !== undefined) {
+      patch.thumbnailUrl = sanitizeSponsorImage(thumbnailUrl);
+    }
     if (body.date) {
       const kickoff = resolveKickoffInput(body.date, body.kickoffTime);
       patch.date = kickoff.date;
