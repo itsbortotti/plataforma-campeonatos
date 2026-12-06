@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { apiGet } from "@/lib/api-server";
 import { getSeasons, getCurrentSeason } from "@/lib/queries";
@@ -9,6 +10,9 @@ import { AdminScopeSwitcher } from "@/components/admin/AdminScopeSwitcher";
 import { SeasonWorkspaceNav } from "@/components/admin/SeasonWorkspaceNav";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { UserMenu } from "@/components/UserMenu";
+
+// O proxy grava a URL real. Sem isso o layout não distingue a súmula.
+const LIVE_SUMULA_PATH = /^\/admin\/partidas\/[^/]+\/live\/?$/;
 
 export default async function AdminLayout({
   children,
@@ -23,6 +27,12 @@ export default async function AdminLayout({
   try {
     me = await apiGet("/api/auth/me");
   } catch {
+    const pathname = (await headers()).get("x-pathname") ?? "";
+    // No carregamento completo este layout corre junto com o da súmula.
+    // Redirecionar aqui apaga o aviso de sessão e trata 5xx como logout.
+    if (LIVE_SUMULA_PATH.test(pathname)) {
+      return children;
+    }
     redirect("/master/login");
   }
   const access: AccessProfile = me.access ?? {
