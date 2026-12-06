@@ -12,6 +12,7 @@ export async function updateMatchInfo(input: {
   status?: string;
   venue?: string;
   youtubeUrl?: string | null;
+  thumbnailUrl?: string | null;
 }) {
   try {
     const { matchId, ...fields } = input;

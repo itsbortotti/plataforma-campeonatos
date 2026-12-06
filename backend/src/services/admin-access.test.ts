@@ -23,6 +23,9 @@ describe("permissões do admin", () => {
       "manage_fixtures",
     ]);
     expect(capabilitiesForAdminRequest("POST", "/api/admin/matches")).toEqual(["manage_fixtures"]);
+    expect(capabilitiesForAdminRequest("POST", "/api/storage/match-thumbnail")).toEqual([
+      "manage_fixtures",
+    ]);
     expect(capabilitiesForAdminRequest("GET", "/api/admin/billing/overview")).toBeNull();
     expect(capabilitiesForAdminRequest("POST", "/api/competitions")).toEqual(["manage_league"]);
     expect(capabilitiesForAdminRequest("GET", "/api/competitions")).toBeNull();

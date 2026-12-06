@@ -379,6 +379,7 @@ model Match {
   isWalkover         Boolean     @default(false) @map("is_walkover")
   awardedToTeamId    String?     @map("awarded_to_team_id") @db.Uuid
   youtubeUrl         String?     @map("youtube_url")
+  thumbnailUrl       String?     @map("thumbnail_url")
   /// false = só a data (meia-noite UTC). true = instante real em America/Sao_Paulo.
   hasKickoffTime     Boolean     @default(false) @map("has_kickoff_time")
   cancelReason       String?     @map("cancel_reason")

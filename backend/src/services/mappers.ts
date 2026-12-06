@@ -66,6 +66,7 @@ export function mapMatch(row: MatchWithTeams) {
     isWalkover: row.isWalkover,
     awardedToTeamId: row.awardedToTeamId,
     youtubeUrl: row.youtubeUrl,
+    thumbnailUrl: row.thumbnailUrl,
     venue: row.venue,
     homeFormation: row.homeFormation,
     awayFormation: row.awayFormation,

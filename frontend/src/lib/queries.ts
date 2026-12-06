@@ -54,6 +54,7 @@ export interface MatchWithTeams {
   isWalkover?: boolean;
   awardedToTeamId?: string | null;
   youtubeUrl: string | null;
+  thumbnailUrl?: string | null;
   venue: string;
   homeFormation: string | null;
   awayFormation: string | null;

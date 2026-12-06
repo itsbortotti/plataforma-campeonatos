@@ -12,6 +12,7 @@ export function capabilitiesForAdminRequest(method: string, url: string): string
   const path = url.split("?")[0] ?? url;
   const verb = method.toUpperCase();
 
+  if (path.startsWith("/api/storage/match-thumbnail")) return ["manage_fixtures"];
   if (path.startsWith("/api/storage/sponsor-logo")) return null;
   if (path.startsWith("/api/storage/system-logo")) return ["manage_league"];
   if (path.startsWith("/api/storage/player-photos")) return ["manage_players"];
