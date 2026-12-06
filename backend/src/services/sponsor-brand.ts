@@ -19,19 +19,19 @@ export const DEFAULT_SPONSORS: SponsorDto[] = [
     cardBackground: "light",
   },
   {
+    id: "pelo-nobre",
+    name: "Pelo Nobre Pet Spa",
+    imageUrl: "/patrocinadores/pelo-nobre.jpeg",
+    linkUrl: null,
+    // Dourado sobre fundo escuro: some num cartão claro.
+    cardBackground: "dark",
+  },
+  {
     id: "l3ms",
     name: "L3M'S",
     imageUrl: "/patrocinadores/l3ms.jpeg",
     linkUrl: null,
     cardBackground: "light",
-  },
-  {
-    id: "wsbc",
-    name: "WSBC",
-    imageUrl: "/patrocinadores/wsbc.png",
-    linkUrl: null,
-    // Wordmark branco: some num cartão claro.
-    cardBackground: "dark",
   },
   {
     id: "altivon",

@@ -63,18 +63,18 @@ export const DEFAULT_SPONSORS: SponsorBrand[] = [
     cardBackground: "light",
   },
   {
+    id: "pelo-nobre",
+    name: "Pelo Nobre Pet Spa",
+    imageUrl: "/patrocinadores/pelo-nobre.jpeg",
+    linkUrl: null,
+    cardBackground: "dark",
+  },
+  {
     id: "l3ms",
     name: "L3M'S",
     imageUrl: "/patrocinadores/l3ms.jpeg",
     linkUrl: null,
     cardBackground: "light",
-  },
-  {
-    id: "wsbc",
-    name: "WSBC",
-    imageUrl: "/patrocinadores/wsbc.png",
-    linkUrl: null,
-    cardBackground: "dark",
   },
   {
     id: "altivon",
