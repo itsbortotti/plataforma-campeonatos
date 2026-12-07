@@ -495,6 +495,26 @@ function PlayerButton({
   );
 }
 
+function restoreRemovedEvent(
+  previous: MatchEvent[],
+  current: MatchEvent[],
+  eventId: string,
+): MatchEvent[] {
+  if (current.some((event) => event.id === eventId)) return current;
+  const index = previous.findIndex((event) => event.id === eventId);
+  if (index < 0) return current;
+  const removed = previous[index];
+  const anchor = previous
+    .slice(0, index)
+    .reverse()
+    .find((event) => current.some((item) => item.id === event.id));
+  if (!anchor) return [removed, ...current];
+  const at = current.findIndex((event) => event.id === anchor.id);
+  const next = current.slice();
+  next.splice(at + 1, 0, removed);
+  return next;
+}
+
 // ── Main component ──
 
 interface Props {
@@ -823,6 +843,8 @@ export function MatchLive({
       const result = await addEvent(input);
       if (!result.success) {
         toast.error(result.error ?? "Não foi possível registrar o lance.");
+        // Lance já gravado: fechar evita um segundo confirme com o mesmo jogador.
+        if (result.persisted) setDialogOpen(false);
         return;
       }
       toast.success("Lance registrado.");
@@ -831,13 +853,13 @@ export function MatchLive({
   }
 
   function handleRemoveEvent(eventId: string) {
-    // Optimistic removal
-    setEvents((prev) => prev.filter((e) => e.id !== eventId));
+    const previous = events;
+    setEvents((current) => current.filter((event) => event.id !== eventId));
     startTransition(async () => {
       const result = await removeEvent(match.id, eventId);
-      if (!result.success) {
-        toast.error(result.error ?? "Não foi possível apagar o lance.");
-      }
+      if (result.success) return;
+      toast.error(result.error ?? "Não foi possível apagar o lance.");
+      setEvents((current) => restoreRemovedEvent(previous, current, eventId));
     });
   }
 

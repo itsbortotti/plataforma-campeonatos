@@ -119,65 +119,137 @@ export async function endMatch(matchId: string) {
   }
 }
 
-export async function addEvent(input: AddEventInput) {
+const SCORE_EVENT_TYPES = new Set(["goal", "penalty_goal", "own_goal"]);
+
+type MatchSides = {
+  homeTeamId: string;
+  awayTeamId: string;
+  homeScore: number | null;
+  awayScore: number | null;
+};
+
+type Score = { homeScore: number; awayScore: number };
+
+function scoreAfterGoal(match: MatchSides, input: AddEventInput): Score {
+  let homeScore = match.homeScore ?? 0;
+  let awayScore = match.awayScore ?? 0;
+  if (input.type === "own_goal") {
+    if (input.teamId === match.homeTeamId) awayScore += 1;
+    else homeScore += 1;
+  } else if (input.teamId === match.homeTeamId) {
+    homeScore += 1;
+  } else {
+    awayScore += 1;
+  }
+  return { homeScore, awayScore };
+}
+
+async function readMatchScore(matchId: string) {
+  const detail = await apiGet<{ match: MatchSides }>(`/api/matches/${matchId}`);
+  return detail.match;
+}
+
+function sameScore(match: MatchSides, score: Score) {
+  return (
+    (match.homeScore ?? 0) === score.homeScore &&
+    (match.awayScore ?? 0) === score.awayScore
+  );
+}
+
+/**
+ * "saved" — placar já conta o gol.
+ * "unchanged" — o placar não mudou (dá para apagar o lance e tentar de novo).
+ * "unknown" — o PATCH pode ter gravado, mas a leitura seguinte falhou.
+ */
+async function applyGoalScore(
+  input: AddEventInput,
+): Promise<"saved" | "unchanged" | "unknown"> {
+  let next: Score;
   try {
-    return await saveEvent(input);
-  } catch (e) {
-    return {
-      success: false as const,
-      error:
-        e instanceof Error
-          ? e.message
-          : "Não foi possível registrar o lance.",
-    };
+    next = scoreAfterGoal(await readMatchScore(input.matchId), input);
+  } catch {
+    return "unchanged";
+  }
+  try {
+    await apiPatch(`/api/admin/matches/${input.matchId}`, next);
+    return "saved";
+  } catch {
+    // A resposta pode falhar depois que o placar já foi gravado.
+  }
+  try {
+    const match = await readMatchScore(input.matchId);
+    return sameScore(match, next) ? "saved" : "unchanged";
+  } catch {
+    return "unknown";
   }
 }
 
-async function saveEvent(input: AddEventInput) {
-  await apiPost(`/api/admin/matches/${input.matchId}/events`, {
-    type: input.type,
-    elapsedSeconds: input.elapsedSeconds,
-    teamId: input.teamId,
-    playerId: input.playerId,
-    assistPlayerId: input.assistPlayerId ?? null,
-    playerInId: input.playerInId ?? null,
-    description: input.description ?? null,
-  });
-
-  // bump score for goals
-  if (["goal", "penalty_goal", "own_goal"].includes(input.type)) {
-    const detail = await apiGet<{
-      match: {
-        homeTeamId: string;
-        awayTeamId: string;
-        homeScore: number | null;
-        awayScore: number | null;
-      };
-    }>(`/api/matches/${input.matchId}`);
-    let home = detail.match.homeScore ?? 0;
-    let away = detail.match.awayScore ?? 0;
-    if (input.type === "own_goal") {
-      if (input.teamId === detail.match.homeTeamId) away += 1;
-      else home += 1;
-    } else if (input.teamId === detail.match.homeTeamId) {
-      home += 1;
-    } else {
-      away += 1;
-    }
-    await apiPatch(`/api/admin/matches/${input.matchId}`, {
-      homeScore: home,
-      awayScore: away,
-    });
+export async function addEvent(input: AddEventInput) {
+  const fallback = "Não foi possível registrar o lance.";
+  let createdId: string;
+  try {
+    const created = await apiPost<{ id: string }>(
+      `/api/admin/matches/${input.matchId}/events`,
+      {
+        type: input.type,
+        elapsedSeconds: input.elapsedSeconds,
+        teamId: input.teamId,
+        playerId: input.playerId,
+        assistPlayerId: input.assistPlayerId ?? null,
+        playerInId: input.playerInId ?? null,
+        description: input.description ?? null,
+      },
+    );
+    createdId = created.id;
+  } catch (e) {
+    return {
+      success: false as const,
+      persisted: false as const,
+      error: e instanceof Error ? e.message : fallback,
+    };
   }
-  await refresh(input.matchId);
+
+  if (SCORE_EVENT_TYPES.has(input.type)) {
+    const scored = await applyGoalScore(input);
+    if (scored !== "saved") {
+      // O lance já existe. Apaga só quando o placar não mudou, para um novo
+      // confirme não inserir outra linha nem somar o gol de novo.
+      if (scored === "unchanged") {
+        try {
+          await apiDelete(`/api/admin/events/${createdId}`);
+          return {
+            success: false as const,
+            persisted: false as const,
+            error: "Não foi possível atualizar o placar.",
+          };
+        } catch {
+          return {
+            success: false as const,
+            persisted: true as const,
+            error:
+              "O lance foi salvo, mas o placar não atualizou. Não confirme de novo.",
+          };
+        }
+      }
+      return {
+        success: false as const,
+        persisted: true as const,
+        error: "O lance foi salvo. Não confirme de novo — confira o placar.",
+      };
+    }
+  }
+
+  try {
+    await refresh(input.matchId);
+  } catch {
+    // Lance e placar já estão gravados. Falha ao revalidar não é lance perdido.
+  }
   return { success: true as const, error: null as string | null };
 }
 
 export async function removeEvent(matchId: string, eventId: string) {
   try {
     await apiDelete(`/api/admin/events/${eventId}`);
-    await refresh(matchId);
-    return { success: true as const, error: null as string | null };
   } catch (e) {
     return {
       success: false as const,
@@ -185,6 +257,12 @@ export async function removeEvent(matchId: string, eventId: string) {
         e instanceof Error ? e.message : "Não foi possível apagar o lance.",
     };
   }
+  try {
+    await refresh(matchId);
+  } catch {
+    // O lance já foi apagado. Falha ao revalidar não devolve o evento.
+  }
+  return { success: true as const, error: null as string | null };
 }
 
 export async function removePenaltyKick(matchId: string, kickId: string) {
