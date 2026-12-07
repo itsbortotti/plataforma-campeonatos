@@ -134,7 +134,7 @@ export function MarksEditor({
         <p className="text-sm text-muted-foreground">
           Chegar na hora {signed(settings.onTimePoints)}, atrasar {signed(settings.latePoints)},
           aparecer {signed(settings.presencePoints)}, faltar sem avisar {signed(settings.noShowPoints)}.
-          Ajuda com teto de {settings.helpCapPerMatch} ponto(s) por pessoa neste jogo.
+          A ajuda com o material fica nas tarefas.
         </p>
       </div>
       {context.match.monthClosed ? (
@@ -153,7 +153,6 @@ export function MarksEditor({
               <tr>
                 <th className="px-3 py-2 font-medium">Jogador</th>
                 <th className="px-3 py-2 font-medium">Pontualidade</th>
-                <th className="px-3 py-2 font-medium">Ajuda</th>
                 <th className="px-3 py-2 font-medium">Presença</th>
               </tr>
             </thead>
@@ -185,23 +184,6 @@ export function MarksEditor({
                         <option value="none">—</option>
                         <option value="on_time">Na hora ({signed(settings.onTimePoints)})</option>
                         <option value="late">Atrasou ({signed(settings.latePoints)})</option>
-                      </select>
-                    </td>
-                    <td className="px-3 py-2">
-                      <select
-                        className={selectClass}
-                        value={String(draft.helpPoints)}
-                        disabled={context.match.monthClosed}
-                        onChange={(event) =>
-                          update(player.playerId, { helpPoints: Number(event.target.value) })
-                        }
-                      >
-                        <option value="0">—</option>
-                        {settings.helpChoices.map((points) => (
-                          <option key={points} value={points}>
-                            {signed(points)}
-                          </option>
-                        ))}
                       </select>
                     </td>
                     <td className="px-3 py-2">

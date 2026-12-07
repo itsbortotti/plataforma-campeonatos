@@ -326,9 +326,6 @@ export type RuleLine = {
 };
 
 export function describeRules(settings: ScoreSettings): RuleLine[] {
-  const help = helpChoices(settings)
-    .map((points) => signedPoints(points))
-    .join(" ou ");
   return [
     {
       id: "on_time",
@@ -355,19 +352,6 @@ export function describeRules(settings: ScoreSettings): RuleLine[] {
       pointsLabel: signedPoints(settings.ratingVotePoints),
       detail:
         "Automático, uma vez por rodada, quando o voto das Notas é salvo dentro da janela.",
-    },
-    {
-      id: "referral",
-      label: KIND_LABEL.referral,
-      pointsLabel: signedPoints(settings.referralPoints),
-      detail:
-        "O admin marca no jogo. A indicação pelo formulário ainda precisa de aprovação e do indicado entrar em campo.",
-    },
-    {
-      id: "help",
-      label: KIND_LABEL.help,
-      pointsLabel: help || signedPoints(settings.helpLowPoints),
-      detail: `Organização do jogo: bola, colete, montar ou apitar. O admin marca na rodada. Teto de ${settings.helpCapPerMatch} ponto(s) por jogo e por pessoa.`,
     },
     {
       id: "presence",

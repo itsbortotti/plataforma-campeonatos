@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { ClipboardList, Handshake, Package, UserPlus, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import { apiGet, apiPost } from "@/lib/api";
 import { Button } from "@/components/ui/button";
@@ -15,6 +16,7 @@ type TaskInfo = {
   active: boolean;
   requiresNote: boolean;
   scope: "match" | "month";
+  sortOrder?: number;
 };
 
 type PlayerRow = {
@@ -39,18 +41,22 @@ function signed(points: number) {
   return points > 0 ? `+${points}` : String(points);
 }
 
-function pointsCaption(task: Pick<TaskInfo, "points" | "scope" | "active">) {
-  const value = signed(task.points);
-  const once = task.scope === "month" ? " · 1 vez no mês" : "";
-  const inactive = task.active ? "" : " · inativa";
-  return `${value}${once}${inactive}`;
-}
-
 function fold(value: string) {
   return value
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase();
+}
+
+const TASK_ICON: Record<string, LucideIcon> = {
+  store_gear: Package,
+  live_stats: ClipboardList,
+  paying_guest: UserPlus,
+  sponsor: Handshake,
+};
+
+function iconFor(code: string) {
+  return TASK_ICON[code] ?? Package;
 }
 
 function notePlaceholder(code: string) {
@@ -86,8 +92,6 @@ export function TaskMarks({
   const [saved, setSaved] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [onlyPresent, setOnlyPresent] = useState(false);
-  const [bulk, setBulk] = useState(false);
-  const [bulkTaskId, setBulkTaskId] = useState<string | null>(null);
 
   const base =
     mode === "admin"
@@ -105,7 +109,6 @@ export function TaskMarks({
         setContext(data);
         setDrafts(draftsFrom(data));
         setOnlyPresent(data.players.some((player) => player.attendance === "presence"));
-        setBulkTaskId(data.tasks.find((task) => task.active)?.id ?? data.tasks[0]?.id ?? null);
       })
       .catch((err: unknown) => {
         if (!cancelled) {
@@ -123,7 +126,9 @@ export function TaskMarks({
     const marked = new Set(
       context.players.flatMap((player) => player.taskMarks.map((mark) => mark.taskId)),
     );
-    return tasks.filter((task) => task.active || marked.has(task.id));
+    return tasks
+      .filter((task) => task.active || marked.has(task.id))
+      .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
   }, [context, tasks]);
 
   const players = useMemo(() => {
@@ -220,7 +225,6 @@ export function TaskMarks({
   if (!context) return <p className="text-sm text-muted-foreground">Carregando jogadores…</p>;
 
   const closed = context.match.monthClosed;
-  const bulkTask = visibleTasks.find((task) => task.id === bulkTaskId) ?? visibleTasks[0] ?? null;
   const teams = new Map<string, PlayerRow[]>();
   for (const player of players) {
     const list = teams.get(player.teamName) ?? [];
@@ -284,36 +288,20 @@ export function TaskMarks({
         </button>
       </div>
 
-      <button
-        type="button"
-        aria-pressed={bulk}
-        onClick={() => setBulk((current) => !current)}
-        className={`min-h-12 w-full rounded-2xl border px-3 text-sm font-semibold ${
-          bulk ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card"
-        }`}
-      >
-        Marcar para vários
-      </button>
-
-      {bulk && bulkTask ? (
-        <div className="flex gap-2 overflow-x-auto pb-1">
-          {visibleTasks.map((task) => (
-            <button
-              key={task.id}
-              type="button"
-              aria-pressed={task.id === bulkTask.id}
-              onClick={() => setBulkTaskId(task.id)}
-              className={`min-h-14 shrink-0 rounded-2xl border px-3 text-left ${
-                task.id === bulkTask.id
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "border-border bg-card"
-              }`}
-            >
-              <span className="block text-sm font-semibold">{task.name}</span>
-              <span className="block text-xs font-bold">{pointsCaption(task)}</span>
-            </button>
-          ))}
-        </div>
+      {visibleTasks.length > 0 ? (
+        <ul className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] leading-none text-muted-foreground">
+          {visibleTasks.map((task) => {
+            const Icon = iconFor(task.code);
+            return (
+              <li key={task.id} className="inline-flex items-center gap-1">
+                <Icon className="size-3.5" aria-hidden />
+                <span>
+                  {task.name} {signed(task.points)}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
       ) : null}
 
       {visibleTasks.length === 0 ? (
@@ -333,68 +321,60 @@ export function TaskMarks({
               <h3 className="text-sm font-bold uppercase tracking-wide text-muted-foreground">
                 {teamName}
               </h3>
-              <ul className="space-y-3">
+              <ul className="divide-y divide-border/40 overflow-hidden rounded-2xl border border-border/60">
                 {teamPlayers.map((player) => {
                   const total = livePoints(player);
+                  const noted = visibleTasks.filter(
+                    (task) => task.requiresNote && cell(player.playerId, task.id).active,
+                  );
                   return (
-                    <li key={player.playerId} className="rounded-2xl border border-border/60 bg-card p-3">
-                      <div className="flex items-start justify-between gap-3">
-                        <div>
-                          <p className="font-semibold">{player.nickname}</p>
-                          <p className="text-xs text-muted-foreground">{player.name}</p>
+                    <li key={player.playerId} className="bg-card px-2 py-1.5">
+                      <div className="flex items-center gap-2">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-baseline justify-between gap-2">
+                            <p className="truncate text-sm font-semibold">{player.nickname}</p>
+                            <p className="shrink-0 text-sm font-black tabular-nums">{signed(total)}</p>
+                          </div>
+                          <p className="truncate text-[11px] text-muted-foreground">{player.name}</p>
                         </div>
-                        <p className="rounded-full bg-muted px-3 py-1 text-sm font-black tabular-nums">
-                          {signed(total)}
-                        </p>
-                      </div>
-                      {bulk && bulkTask ? (
-                        <BulkRow
-                          task={bulkTask}
-                          cell={cell(player.playerId, bulkTask.id)}
-                          disabled={closed}
-                          onToggle={() => toggle(player.playerId, bulkTask)}
-                          onNote={(note) => setCell(player.playerId, bulkTask.id, { note })}
-                        />
-                      ) : (
-                        <div className="mt-3 grid grid-cols-2 gap-2">
+                        <div className="flex shrink-0 gap-1">
                           {visibleTasks.map((task) => {
                             const draft = cell(player.playerId, task.id);
+                            const Icon = iconFor(task.code);
                             return (
-                              <div key={task.id} className={task.requiresNote && draft.active ? "col-span-2" : ""}>
-                                <button
-                                  type="button"
-                                  aria-pressed={draft.active}
-                                  disabled={closed || (!draft.active && !task.active)}
-                                  onClick={() => toggle(player.playerId, task)}
-                                  className={`min-h-14 w-full rounded-2xl border px-3 py-2 text-left disabled:opacity-40 ${
-                                    draft.active
-                                      ? "border-primary bg-primary text-primary-foreground"
-                                      : "border-border bg-background"
-                                  }`}
-                                >
-                                  <span className="block text-sm font-semibold leading-snug">{task.name}</span>
-                                  <span className={`block text-xs font-bold ${draft.active ? "text-primary-foreground/80" : "text-muted-foreground"}`}>
-                                    {pointsCaption(task)}
-                                  </span>
-                                </button>
-                                {task.requiresNote && draft.active ? (
-                                  <Input
-                                    value={draft.note}
-                                    disabled={closed}
-                                    maxLength={120}
-                                    placeholder={notePlaceholder(task.code)}
-                                    aria-label={notePlaceholder(task.code)}
-                                    className="mt-2 h-12 text-base"
-                                    onChange={(event) =>
-                                      setCell(player.playerId, task.id, { note: event.target.value })
-                                    }
-                                  />
-                                ) : null}
-                              </div>
+                              <button
+                                key={task.id}
+                                type="button"
+                                aria-pressed={draft.active}
+                                aria-label={`${task.name}, ${signed(task.points)}`}
+                                disabled={closed || (!draft.active && !task.active)}
+                                onClick={() => toggle(player.playerId, task)}
+                                className={`flex size-11 items-center justify-center rounded-xl border disabled:opacity-40 ${
+                                  draft.active
+                                    ? "border-primary bg-primary text-primary-foreground"
+                                    : "border-border bg-background text-foreground"
+                                }`}
+                              >
+                                <Icon className="size-5" aria-hidden />
+                              </button>
                             );
                           })}
                         </div>
-                      )}
+                      </div>
+                      {noted.map((task) => (
+                        <Input
+                          key={task.id}
+                          value={cell(player.playerId, task.id).note}
+                          disabled={closed}
+                          maxLength={120}
+                          placeholder={notePlaceholder(task.code)}
+                          aria-label={notePlaceholder(task.code)}
+                          className="mt-1 h-11 text-base"
+                          onChange={(event) =>
+                            setCell(player.playerId, task.id, { note: event.target.value })
+                          }
+                        />
+                      ))}
                     </li>
                   );
                 })}
@@ -414,48 +394,6 @@ export function TaskMarks({
           {busy ? "Salvando..." : "Salvar tarefas"}
         </Button>
       </div>
-    </div>
-  );
-}
-
-function BulkRow({
-  task,
-  cell,
-  disabled,
-  onToggle,
-  onNote,
-}: {
-  task: TaskInfo;
-  cell: Cell;
-  disabled: boolean;
-  onToggle: () => void;
-  onNote: (note: string) => void;
-}) {
-  return (
-    <div className="mt-3 space-y-2">
-      <button
-        type="button"
-        aria-pressed={cell.active}
-        disabled={disabled || (!cell.active && !task.active)}
-        onClick={onToggle}
-        className={`min-h-16 w-full rounded-2xl border px-3 text-left text-base font-semibold disabled:opacity-40 ${
-          cell.active ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background"
-        }`}
-      >
-        {cell.active ? "Marcado" : "Toque para marcar"}
-        <span className="mt-0.5 block text-xs font-bold">{pointsCaption(task)} · {task.name}</span>
-      </button>
-      {task.requiresNote && cell.active ? (
-        <Input
-          value={cell.note}
-          disabled={disabled}
-          maxLength={120}
-          placeholder={notePlaceholder(task.code)}
-          aria-label={notePlaceholder(task.code)}
-          className="h-12 text-base"
-          onChange={(event) => onNote(event.target.value)}
-        />
-      ) : null}
     </div>
   );
 }

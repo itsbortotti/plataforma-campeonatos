@@ -53,18 +53,19 @@ export const COMMUNITY_TASK_SEEDS = [
   },
   {
     code: "store_gear",
-    name: "Guardar o material",
+    name: "Ajudar com o material",
     points: OPERATIONAL_TASK_POINTS,
-    sortOrder: 50,
+    sortOrder: 10,
     requiresNote: false,
     scope: "match" as const,
-    detail: `Guardar o material ao final do jogo. ${MATCH_DETAIL}`,
+    detail:
+      "Bola, bolsas, água, uniformes e guardar o material. Uma marca por jogo. Capitão ou admin marca. Os pontos vêm da configuração.",
   },
   {
     code: "live_stats",
     name: "Marcar as estatísticas ao vivo no app",
     points: OPERATIONAL_TASK_POINTS,
-    sortOrder: 60,
+    sortOrder: 20,
     requiresNote: false,
     scope: "match" as const,
     detail: `Marcar as estatísticas ao vivo no aplicativo. ${MATCH_DETAIL}`,
@@ -73,7 +74,7 @@ export const COMMUNITY_TASK_SEEDS = [
     code: "paying_guest",
     name: "Trazer um avulso pagante",
     points: PAYING_GUEST_POINTS,
-    sortOrder: 70,
+    sortOrder: 30,
     requiresNote: true,
     scope: "match" as const,
     detail:
@@ -83,13 +84,49 @@ export const COMMUNITY_TASK_SEEDS = [
     code: "sponsor",
     name: "Trazer patrocinador",
     points: SPONSOR_POINTS,
-    sortOrder: 80,
+    sortOrder: 40,
     requiresNote: true,
     scope: "month" as const,
     detail:
       "A maior pontuação da Comunidade, uma vez por jogador no mês. Pode ser marcada num jogo ou num lançamento avulso, com o nome do patrocinador. Marcar de novo no mesmo mês atualiza a mesma marca. Os pontos vêm da configuração.",
   },
 ] as const;
+
+/** Tarefas que repetiam a ajuda antiga. A que fica é store_gear. */
+export const ABSORBED_TASK_CODES = new Set([
+  "fetch_ball",
+  "carry_bags",
+  "uniforms",
+  "water",
+]);
+
+export const MATERIAL_TASK_CODE = "store_gear";
+export const GUEST_TASK_CODE = "paying_guest";
+
+export type ScoreRehome = {
+  id: string;
+  points: number;
+  toTaskCode: typeof MATERIAL_TASK_CODE | typeof GUEST_TASK_CODE;
+};
+
+/**
+ * Move o lançamento para a entrada que fica, sem alterar os pontos.
+ * Ajuda antiga e as tarefas de bola/bolsas/água/uniforme viram "Ajudar com o material".
+ * Indicar jogador vira "Trazer um avulso pagante".
+ */
+export function planScoreRehome(
+  entries: Array<{ id: string; kind: string; points: number; taskCode: string | null }>,
+): ScoreRehome[] {
+  const moves: ScoreRehome[] = [];
+  for (const entry of entries) {
+    if (entry.kind === "help" || (entry.taskCode != null && ABSORBED_TASK_CODES.has(entry.taskCode))) {
+      moves.push({ id: entry.id, points: entry.points, toTaskCode: MATERIAL_TASK_CODE });
+    } else if (entry.kind === "referral") {
+      moves.push({ id: entry.id, points: entry.points, toTaskCode: GUEST_TASK_CODE });
+    }
+  }
+  return moves;
+}
 
 export type TaskScope = "match" | "month";
 
@@ -147,6 +184,21 @@ export function missingTaskSeeds(existingCodes: Iterable<string>) {
 
 export function taskReferenceKey(code: string, matchId: string, playerId: string) {
   return `task:${code}:${matchId}:${playerId}`;
+}
+
+/**
+ * O save do jogo não pode criar outra linha se a unificação deixou a marca
+ * com a chave antiga. Nesse caso os pontos ficam como estão.
+ */
+export function taskSaveAction(input: {
+  active: boolean;
+  canonicalLive: boolean;
+  otherLive: number;
+}): "reverse" | "update" | "keep" | "create" {
+  if (!input.active) return "reverse";
+  if (input.canonicalLive) return "update";
+  if (input.otherLive > 0) return "keep";
+  return "create";
 }
 
 export function monthTaskReferenceKey(code: string, playerId: string, monthKey: string) {
