@@ -33,6 +33,10 @@ import {
   type AddEventInput,
 } from "@/app/admin/partidas/[id]/live/actions";
 import { elapsedToDisplayMinute } from "@/lib/match-time";
+import {
+  eventPlayerId,
+  playerIdFromLineupRow,
+} from "@/lib/live-event-player";
 import type {
   MatchWithTeams,
   Team,
@@ -273,7 +277,7 @@ function buildPlayerStats(
   // Initialize all lineup players
   const allPlayers = [...homeLineup, ...awayLineup];
   for (const p of allPlayers) {
-    map.set(p.id, {
+    map.set(p.playerId, {
       goals: 0,
       assists: 0,
       yellowCards: 0,
@@ -769,12 +773,13 @@ export function MatchLive({
     if (!selectedPlayer || !selectedTeam || !selectedAction) return;
 
     startTransition(async () => {
+      const roster = [...homeLineup, ...awayLineup];
       const input: AddEventInput = {
         matchId: match.id,
         teamId: selectedTeam.id,
         type: selectedAction,
         elapsedSeconds: currentElapsed(),
-        playerId: selectedPlayer.id,
+        playerId: eventPlayerId(selectedPlayer),
       };
 
       if (
@@ -782,7 +787,12 @@ export function MatchLive({
         assistPlayerId &&
         assistPlayerId !== "none"
       ) {
-        input.assistPlayerId = assistPlayerId;
+        const assist = playerIdFromLineupRow(roster, assistPlayerId);
+        if (!assist) {
+          toast.error("Não encontrei o jogador da assistência.");
+          return;
+        }
+        input.assistPlayerId = assist;
       }
 
       if (
@@ -790,16 +800,19 @@ export function MatchLive({
         playerInId &&
         playerInId !== "none"
       ) {
+        const counterpart = playerIdFromLineupRow(roster, playerInId);
+        if (!counterpart) {
+          toast.error("Não encontrei o jogador da substituição.");
+          return;
+        }
         const selectedIsOnPitch =
-          playerStats.get(selectedPlayer.id)?.onPitch ??
+          playerStats.get(selectedPlayer.playerId)?.onPitch ??
           selectedPlayer.status === "starter";
         if (selectedIsOnPitch) {
-          // Selected is on pitch → selected goes OUT, playerInId comes IN
-          input.playerInId = playerInId;
+          input.playerInId = counterpart;
         } else {
-          // Selected is on bench → selected comes IN, playerInId goes OUT
-          input.playerId = playerInId;
-          input.playerInId = selectedPlayer.id;
+          input.playerId = counterpart;
+          input.playerInId = eventPlayerId(selectedPlayer);
         }
       }
 
@@ -807,7 +820,12 @@ export function MatchLive({
         input.description = eventDescription;
       }
 
-      await addEvent(input);
+      const result = await addEvent(input);
+      if (!result.success) {
+        toast.error(result.error ?? "Não foi possível registrar o lance.");
+        return;
+      }
+      toast.success("Lance registrado.");
       setDialogOpen(false);
     });
   }
@@ -816,7 +834,10 @@ export function MatchLive({
     // Optimistic removal
     setEvents((prev) => prev.filter((e) => e.id !== eventId));
     startTransition(async () => {
-      await removeEvent(match.id, eventId);
+      const result = await removeEvent(match.id, eventId);
+      if (!result.success) {
+        toast.error(result.error ?? "Não foi possível apagar o lance.");
+      }
     });
   }
 
@@ -829,13 +850,16 @@ export function MatchLive({
 
   function handleQuickEvent(playerId: string, teamId: string, type: QuickStatType) {
     startTransition(async () => {
-      await addEvent({
+      const result = await addEvent({
         matchId: match.id,
         teamId,
         type,
         elapsedSeconds: currentElapsed(),
         playerId,
       });
+      if (!result.success) {
+        toast.error(result.error ?? "Não foi possível registrar o lance.");
+      }
     });
   }
 
@@ -847,7 +871,7 @@ export function MatchLive({
     const lineup = teamId === match.homeTeamId ? homeLineup : awayLineup;
     return lineup.filter((p) => {
       if (p.id === excludeId) return false;
-      return playerStats.get(p.id)?.onPitch ?? p.status === "starter";
+      return playerStats.get(p.playerId)?.onPitch ?? p.status === "starter";
     });
   };
 
@@ -856,7 +880,7 @@ export function MatchLive({
   const getBenchPlayers = (teamId: string) => {
     const lineup = teamId === match.homeTeamId ? homeLineup : awayLineup;
     return lineup.filter((p) => {
-      const s = playerStats.get(p.id);
+      const s = playerStats.get(p.playerId);
       const isOff = !(s?.onPitch ?? p.status === "starter");
       const isExpelled = (s?.redCards ?? 0) > 0;
       return isOff && !isExpelled;
@@ -1166,7 +1190,7 @@ export function MatchLive({
             const onPitch: MatchLineupPlayer[] = [];
             const bench: MatchLineupPlayer[] = [];
             for (const p of lineup) {
-              const s = playerStats.get(p.id);
+              const s = playerStats.get(p.playerId);
               const isOnPitch = s?.onPitch ?? p.status === "starter";
               (isOnPitch ? onPitch : bench).push(p);
             }
@@ -1212,7 +1236,7 @@ export function MatchLive({
                         key={p.id}
                         player={p}
                         teamColor={team.primaryColor}
-                        stats={playerStats.get(p.id)}
+                        stats={playerStats.get(p.playerId)}
                         onClick={
                           canEditEvents
                             ? () => openEventDialog(p, team)
@@ -1220,7 +1244,7 @@ export function MatchLive({
                         }
                         onQuickEvent={
                           canEditEvents
-                            ? (type) => handleQuickEvent(p.id, team.id, type)
+                            ? (type) => handleQuickEvent(p.playerId, team.id, type)
                             : undefined
                         }
                         showQuickStats={canEditEvents}
@@ -1239,7 +1263,7 @@ export function MatchLive({
                           key={p.id}
                           player={p}
                           teamColor={team.primaryColor}
-                          stats={playerStats.get(p.id)}
+                          stats={playerStats.get(p.playerId)}
                           onClick={
                             canEditEvents
                               ? () => openEventDialog(p, team)
@@ -1547,7 +1571,7 @@ export function MatchLive({
                 selectedPlayer &&
                 (() => {
                   const selectedIsOnPitch =
-                    playerStats.get(selectedPlayer.id)?.onPitch ??
+                    playerStats.get(selectedPlayer.playerId)?.onPitch ??
                     selectedPlayer.status === "starter";
                   // If selected player is on pitch → pick who ENTERS (from bench)
                   // If selected player is on bench → pick who LEAVES (from pitch)

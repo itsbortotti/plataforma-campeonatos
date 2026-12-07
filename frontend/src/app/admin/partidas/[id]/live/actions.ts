@@ -120,6 +120,20 @@ export async function endMatch(matchId: string) {
 }
 
 export async function addEvent(input: AddEventInput) {
+  try {
+    return await saveEvent(input);
+  } catch (e) {
+    return {
+      success: false as const,
+      error:
+        e instanceof Error
+          ? e.message
+          : "Não foi possível registrar o lance.",
+    };
+  }
+}
+
+async function saveEvent(input: AddEventInput) {
   await apiPost(`/api/admin/matches/${input.matchId}/events`, {
     type: input.type,
     elapsedSeconds: input.elapsedSeconds,
@@ -156,11 +170,21 @@ export async function addEvent(input: AddEventInput) {
     });
   }
   await refresh(input.matchId);
+  return { success: true as const, error: null as string | null };
 }
 
 export async function removeEvent(matchId: string, eventId: string) {
-  await apiDelete(`/api/admin/events/${eventId}`);
-  await refresh(matchId);
+  try {
+    await apiDelete(`/api/admin/events/${eventId}`);
+    await refresh(matchId);
+    return { success: true as const, error: null as string | null };
+  } catch (e) {
+    return {
+      success: false as const,
+      error:
+        e instanceof Error ? e.message : "Não foi possível apagar o lance.",
+    };
+  }
 }
 
 export async function removePenaltyKick(matchId: string, kickId: string) {
